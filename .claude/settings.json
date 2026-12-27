@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": ["Bash(./scripts/check.sh)"],
+    "ask": ["Bash(git push *)"],
+    "deny": ["Read(./.env)"]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/check.sh" }
+        ]
+      }
+    ]
+  }
+}

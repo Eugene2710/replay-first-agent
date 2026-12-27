@@ -1,0 +1,13 @@
+.env
+.venv/
+__pycache__/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+*.sqlite3
+runs/
+# Files GnuCash writes beside a book
+*.LCK
+*.gnucash.*
+.DS_Store
+.idea/

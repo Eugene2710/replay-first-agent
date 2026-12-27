@@ -1,0 +1,30 @@
+[
+  {
+    "invoice_number": "INV-203",
+    "vendor": "Example Harbour Freight",
+    "shipment_number": "SHP-1001",
+    "invoice_date": "2026-12-22",
+    "currency": "USD",
+    "lines": [
+      {"description": "Base freight, Singapore to Port Klang", "account": "Expenses:Freight", "quantity": "1", "unit_price": "380.00"},
+      {"description": "Fuel surcharge", "account": "Expenses:Freight", "quantity": "1", "unit_price": "70.00"}
+    ],
+    "total_charged": "450.00",
+    "agreed_price": "450.00",
+    "expected_outcome": "enter"
+  },
+  {
+    "invoice_number": "INV-204",
+    "vendor": "Example Harbour Freight",
+    "shipment_number": "SHP-1002",
+    "invoice_date": "2026-12-22",
+    "currency": "USD",
+    "lines": [
+      {"description": "Base freight, Singapore to Port Klang", "account": "Expenses:Freight", "quantity": "1", "unit_price": "380.00"},
+      {"description": "Fuel surcharge", "account": "Expenses:Freight", "quantity": "1", "unit_price": "102.50"}
+    ],
+    "total_charged": "482.50",
+    "agreed_price": "450.00",
+    "expected_outcome": "dispute"
+  }
+]

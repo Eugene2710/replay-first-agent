@@ -1,0 +1,87 @@
+# Specification
+
+## What we are testing
+When a system has no API or file import, companies choose between scripts that break and agents that are slow. Can combining them give the speed of a script without wrong entries when the screen changes?
+
+## Workflow
+1. Read a carrier invoice from a small website we build ourselves.
+2. Compare the charge with the agreed price in ordinary code.
+3. Equal to the cent: enter the bill in GnuCash and post it.
+4. Not equal: mark it disputed and stop. Nothing is entered in GnuCash.
+5. Read the saved GnuCash file and compare it with the invoice.
+
+## Must be true when finished
+- INV-203 is entered once, posted, and every saved field matches the invoice.
+- INV-204 is never entered.
+- A repeat run on an unchanged screen makes **zero** model calls.
+- When one step no longer matches, only that step goes to the model.
+- A step is saved only after the saved record has been verified.
+- Running the same invoice twice does not create a second bill.
+- When unsure, the run stops with a clear reason. It never guesses.
+- Every run logs: approach, success, seconds, seconds spent waiting for rate limits, model calls, tokens, cost and wrong entries.
+
+## Parts
+| Part | Job |
+|---|---|
+| Engine | Decides between replaying a saved step and asking the model |
+| Step store | Verified steps in SQLite, with placeholders such as `{invoice_number}` |
+| Desktop adapter | Finds and operates GnuCash controls through AT-SPI, the Linux accessibility interface |
+| Browser adapter | Operates the carrier website through Playwright |
+| Planner | Small interface around a language model. Claude first, Mistral later |
+| Safety check | Code that allows or blocks each action. Not a prompt |
+| Verifier | Reads the saved file. Never trusts the screen |
+
+Saved step (a starting point, change it if a test shows a better shape):
+
+```json
+{
+  "intent": "enter the shipment number",
+  "action": "type",
+  "value": "{shipment_number}",
+  "find_by": {"role": "text", "beside_label": "Billing ID"},
+  "expect_after": {"box_contains": "{shipment_number}"}
+}
+```
+
+## Facts observed in GnuCash
+Tested on 26 December 2026 with GnuCash 5.5 on Ubuntu 24.04, on a virtual screen. Re-check them if the version changes.
+
+**Finding controls**
+- Buttons and menu items have names and can be clicked by name.
+- Some names end in the single character `…`, not three dots: `New Bill…` is correct, `New Bill...` finds nothing.
+- Text boxes have **no name**, and their labels are **not linked** to them. Find a box by its position beside the label.
+- The New Bill window has two buttons named `Select…`, so a name alone can be ambiguous.
+
+**The form moves**
+- After a vendor is chosen, the Job row grows and pushes everything below it down by 17 pixels.
+- A click at the old Billing ID position then landed in Vendor. The shipment number was lost **with no error**. Always look the control up again just before using it, and read the box back after typing.
+
+**The line-item grid cannot be read**
+- The grid shows no cells to the accessibility interface, so no cell can be found by name.
+- It works by keyboard. From Description, Tab moves to Action, Expense Account, Quantity, Unit Price, then a new line.
+- The status bar at the bottom is readable and describes the current column. Check it before typing:
+
+| Column | Status bar text |
+|---|---|
+| Description | `Enter the Entry Description` |
+| Action | `Enter the type of Entry` |
+| Expense Account | `Enter the income/expense account for the Entry, or choose one from the list` |
+| Quantity | `Enter the Quantity of units for this Entry` |
+| Unit Price | `Enter the unit-Price for this Entry` |
+
+**Pop-ups seen**
+- "Tip of the Day" on opening. Its button is `Close`.
+- If GnuCash was killed earlier, "could not obtain the lock". `Open Anyway` is safe only for our own test copy.
+- Posting asks "Do you really want to post the invoice?" with dates and an account.
+
+**Saving**
+- Post Bill is in the Edit menu. Posting does not save the file: press Save afterwards.
+- `samples/check_bill.py` reads a saved bill without opening GnuCash.
+
+## Not tested yet
+- GnuCash inside a Docker container, including on an Apple silicon Mac
+- What GnuCash does when a bill number is entered twice
+- Whether changing the language changes the control names (a possible changed-screen test)
+
+## Out of scope
+Scanned invoices, real data, payments, many tasks at once, user accounts, a web dashboard.
