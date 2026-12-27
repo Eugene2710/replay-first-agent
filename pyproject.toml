@@ -29,6 +29,11 @@ select = ["ANN", "B", "D1", "E", "F", "I", "UP"]
 strict = true
 files = ["src", "tests", "samples"]
 
+[[tool.mypy.overrides]]
+# The Linux accessibility libraries have no type hints and are installed only in the container
+module = ["pyatspi", "gi.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["desktop: needs the GnuCash container, skipped by scripts/check.sh"]

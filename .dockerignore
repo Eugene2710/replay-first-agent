@@ -1,0 +1,3 @@
+# Send only the start script to Docker, so that .env can never end up in an image.
+*
+!docker/start.sh

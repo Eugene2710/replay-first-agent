@@ -1,0 +1,14 @@
+# Start the virtual desktop with: docker compose up --build --detach
+# Then watch it at http://localhost:6080/vnc.html
+services:
+  desktop:
+    build: .
+    init: true
+    ports:
+      # Only this computer can connect, because the viewer has no password.
+      - "127.0.0.1:6080:6080"
+    volumes:
+      # Read-only, so nothing in the container can change the original test book.
+      - ./samples:/project/samples:ro
+      - ./tests:/project/tests:ro
+      - ./pyproject.toml:/project/pyproject.toml:ro
