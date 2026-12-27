@@ -16,6 +16,12 @@ Read `docs/SPEC.md` for what to build, `docs/PLAN.md` for the steps and `docs/PR
 5. Do not guess how a library, an API or GnuCash behaves. Run it or read its documentation, and say which you did.
 6. When reporting, show the command and its output. Say plainly what was not tested.
 
+## Git workflow
+One branch per step, merged to `main` through a pull request. Never commit straight to `main`.
+1. Before editing, ask the owner to confirm that the last pull request is merged and `main` is pulled, then create a branch such as `step-2-rules-and-verifier`.
+2. When the checks pass, Claude runs `git add` for one commit at a time and suggests a concise message for each commit.
+3. The owner reviews, commits, pushes, opens the pull request and merges it. Claude never does these, but drafts the pull request description.
+
 ## Code conventions
 - Type hints on every function, including tests. mypy runs in strict mode.
 - No lambda functions. Use small named functions.
