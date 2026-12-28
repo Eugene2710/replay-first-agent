@@ -30,14 +30,7 @@ PAYABLE_ACCOUNT: str = "Liabilities:Accounts Payable"
 def find_bill_problems(book_path: Path, invoice: Invoice) -> list[str]:
     """Return every difference between the saved bill and the invoice. Empty means verified."""
     book: ElementTree.Element = _load_book(book_path)
-    # Look for the shipment as well as the number. If a first attempt was posted with a mistyped
-    # number, the money would be owed twice, and the second attempt alone would look correct.
-    bills: list[ElementTree.Element] = [
-        bill
-        for bill in _find_all(book, "GncInvoice")
-        if _simplify(_text(bill, "invoice:id")) == _simplify(invoice.invoice_number)
-        or _simplify(_text(bill, "invoice:billing_id")) == _simplify(invoice.shipment_number)
-    ]
+    bills: list[ElementTree.Element] = _find_matching_bills(book, invoice)
     # With no bill, or with two, there is no single record to compare.
     if len(bills) != 1:
         return [
@@ -51,6 +44,28 @@ def find_bill_problems(book_path: Path, invoice: Invoice) -> list[str]:
         + _find_line_problems(book, bill, invoice)
         + _find_posting_problems(book, bill, invoice)
     )
+
+
+def is_bill_in_book(book_path: Path, invoice: Invoice) -> bool:
+    """Tell whether the saved book already holds a bill for this invoice."""
+    return len(_find_matching_bills(_load_book(book_path), invoice)) > 0
+
+
+def count_bills(book_path: Path) -> int:
+    """Return how many bills the saved book holds, whatever their numbers are."""
+    return len(_find_all(_load_book(book_path), "GncInvoice"))
+
+
+def _find_matching_bills(book: ElementTree.Element, invoice: Invoice) -> list[ElementTree.Element]:
+    """Return every bill that has the invoice's number or its shipment."""
+    # Look for the shipment as well as the number. If a first attempt was posted with a mistyped
+    # number, the money would be owed twice, and the second attempt alone would look correct.
+    return [
+        bill
+        for bill in _find_all(book, "GncInvoice")
+        if _simplify(_text(bill, "invoice:id")) == _simplify(invoice.invoice_number)
+        or _simplify(_text(bill, "invoice:billing_id")) == _simplify(invoice.shipment_number)
+    ]
 
 
 def _find_field_problems(

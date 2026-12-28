@@ -60,6 +60,17 @@ def click(window_title: str, role: str, name: str) -> None:
         raise DesktopError(f"clicking {description} was refused")
 
 
+def choose_menu_item(window_title: str, menu: str, item: str) -> None:
+    """Open a menu and choose an item with real mouse clicks.
+
+    Needed for items that open a question, such as Post Bill. With click(), GnuCash does not
+    finish answering until the question is closed, and this program can see no windows meanwhile.
+    """
+    for role, name in (("menu", menu), ("menu item", item)):
+        element: Element = _find_visible(window_title, role, name)
+        _click_with_mouse(element.left + element.width // 2, element.top + element.height // 2)
+
+
 def find_box(window_title: str, label: str) -> Element:
     """Return the text box directly to the right of a label."""
 
@@ -92,7 +103,7 @@ def choose_suggestion(window_title: str, label: str, text: str) -> None:
     _set_text(find_box(window_title, label), "")
     # Leave out the last character. The full text can then only come from a picked suggestion,
     # so reading it back proves that GnuCash knows the entry, and not just that we typed it.
-    _run("xdotool", "type", text[:-1])
+    type_text(text[:-1])
     # Without a suggestion list, Return would press OK and save an unfinished bill.
     _wait_until(_is_suggestion_list_open, f"no suggestion appeared for '{text}'")
     press_key("Down")
@@ -107,7 +118,7 @@ def fill_hidden_box(window_title: str, label: str, text: str) -> None:
     """Fill a box that the accessibility interface does not show, then read it back."""
     _click_hidden_box(window_title, label)
     press_key("ctrl+a")
-    _run("xdotool", "type", text)
+    type_text(text)
     # GnuCash checks and may change the text only after the box is left.
     press_key("Tab")
     saved: str = read_hidden_box(window_title, label)
@@ -130,6 +141,59 @@ def read_hidden_box(window_title: str, label: str) -> str:
     return _read_clipboard()
 
 
+def wait_for_amount(window_title: str, label: str, expected: str) -> None:
+    """Wait until the text just to the right of a label, such as 'Total:', is as expected."""
+
+    def read() -> list[str]:
+        elements: list[Element] = _visible_elements(window_title)
+        return [
+            # GnuCash puts invisible text direction marks around amounts.
+            value.control.name.strip("\u2066\u2069")
+            for label_element in elements
+            if _is_label(label_element, label)
+            for value in elements
+            if value.control.getRoleName() == "label" and _is_beside(label_element, value)
+        ]
+
+    # The amount changes a moment after a line is entered, so keep reading until the deadline.
+    deadline: float = time.monotonic() + TIMEOUT_SECONDS
+    shown: list[str] = []
+    while time.monotonic() < deadline:
+        try:
+            shown = read()
+        except GLib.GError:
+            # A control can vanish while the window is being redrawn. Read again.
+            pass
+        if shown == [expected]:
+            return
+        time.sleep(POLL_SECONDS)
+    raise DesktopError(f"'{label}' shows '{', '.join(shown)}', expected '{expected}'")
+
+
+def wait_for_window(window_title: str) -> None:
+    """Wait until exactly one window has this text in its title."""
+
+    def search() -> list[AccessibleControl]:
+        return [window for window in _visible_windows() if window_title in window.name]
+
+    _wait_for_one(search, f"window '{window_title}'")
+
+
+def has_unsaved_changes() -> bool:
+    """Tell whether GnuCash shows a star in front of the file name in its title."""
+    return any(window.name.startswith("*") for window in _visible_windows())
+
+
+def wait_until_saved() -> None:
+    """Wait until GnuCash no longer marks the book as changed."""
+
+    def is_saved() -> bool:
+        # With no window at all there is no star either, and that must not count as saved.
+        return len(_visible_windows()) > 0 and not has_unsaved_changes()
+
+    _wait_until(is_saved, "GnuCash still shows unsaved changes")
+
+
 def wait_for_status_bar(window_title: str, expected: str) -> None:
     """Wait until the status bar shows this text, which tells which grid column is active."""
 
@@ -144,6 +208,11 @@ def wait_for_status_bar(window_title: str, expected: str) -> None:
         return read() == [expected]
 
     _wait_until(shows_expected, f"the status bar does not show '{expected}'")
+
+
+def type_text(text: str) -> None:
+    """Type wherever the focus is. Check where that is first: nothing is read back."""
+    _run("xdotool", "type", text)
 
 
 def press_key(key: str) -> None:
@@ -206,13 +275,10 @@ def _text_of(control: AccessibleControl) -> str:
 def _click_hidden_box(window_title: str, label: str) -> None:
     """Click with the mouse just to the right of a label, looking the label up first."""
 
-    def search() -> list[Element]:
-        return [element for element in _visible_elements(window_title) if _is_label(element, label)]
-
-    found: Element = _wait_for_one(search, f"label '{label}' in window '{window_title}'")
-    column: int = found.left + found.width + HIDDEN_BOX_OFFSET_PIXELS
-    row: int = found.top + found.height // 2
-    _run("xdotool", "mousemove", str(column), str(row), "click", "1")
+    found: Element = _find_visible(window_title, "label", label)
+    _click_with_mouse(
+        found.left + found.width + HIDDEN_BOX_OFFSET_PIXELS, found.top + found.height // 2
+    )
 
     def no_visible_box_has_focus() -> bool:
         return not any(
@@ -223,6 +289,24 @@ def _click_hidden_box(window_title: str, label: str) -> None:
 
     # If a box we can see still has the focus, the click missed and typing would overwrite it.
     _wait_until(no_visible_box_has_focus, f"clicking the box beside '{label}' missed it")
+
+
+def _find_visible(window_title: str, role: str, name: str) -> Element:
+    """Return the one visible control with this role and exact name, and where it is now."""
+
+    def search() -> list[Element]:
+        return [
+            element
+            for element in _visible_elements(window_title)
+            if element.control.getRoleName() == role and element.control.name == name
+        ]
+
+    return _wait_for_one(search, f"visible {role} '{name}' in window '{window_title}'")
+
+
+def _click_with_mouse(column: int, row: int) -> None:
+    """Move the mouse to a place on the screen and click."""
+    _run("xdotool", "mousemove", str(column), str(row), "click", "1")
 
 
 def _is_suggestion_list_open() -> bool:

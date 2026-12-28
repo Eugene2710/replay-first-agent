@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from replay_agent.invoice import Invoice, load_invoices
-from replay_agent.verifier import find_bill_problems
+from replay_agent.verifier import count_bills, find_bill_problems, is_bill_in_book
 
 PROJECT_PATH: Path = Path(__file__).parent.parent
 POSTED_BOOK_PATH: Path = PROJECT_PATH / "tests" / "data" / "inv-203-posted.gnucash"
@@ -159,3 +159,18 @@ def test_unreadable_book_stops_with_an_error(tmp_path: Path) -> None:
     book_path.write_text(read_posted_book()[:2000])
     with pytest.raises(SyntaxError):
         find_bill_problems(book_path, INVOICE)
+
+
+def test_existing_bill_is_found_before_entering(tmp_path: Path) -> None:
+    """A bill counts as already entered even when its number was mistyped."""
+    assert not is_bill_in_book(EMPTY_BOOK_PATH, INVOICE)
+    assert is_bill_in_book(POSTED_BOOK_PATH, INVOICE)
+    book_path: Path = tmp_path / "mistyped.gnucash"
+    book_path.write_text(read_posted_book().replace("<invoice:id>INV-203<", "<invoice:id>INV-230<"))
+    assert is_bill_in_book(book_path, INVOICE)
+
+
+def test_bills_are_counted_whatever_their_number() -> None:
+    """Counting before and after shows a stray bill that no search by number would find."""
+    assert count_bills(EMPTY_BOOK_PATH) == 0
+    assert count_bills(POSTED_BOOK_PATH) == 1
