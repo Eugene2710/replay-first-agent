@@ -25,7 +25,7 @@ Newest first, five lines at most per step: what changed, decisions and why, what
 - `tests/data/inv-203-posted.gnucash` was made by GnuCash's own Python library (`scripts/make_posted_book.py`). The log of the bill posted by hand in step 0 shows the same posted amounts.
 - A separate review found that a second bill with a mistyped number passed. A bill now counts as a duplicate if its number or its shipment matches, so two real invoices for one shipment would stop the run.
 - The container has no Pydantic, so run desktop tests by file name there. Step 3 must install the package in the image if the adapter needs it.
-- Not tested: a posted bill saved from the real screen (step 4 will). Not caught: a wrong posting date, or a stray bill with both its number and shipment mistyped (needs a before and after comparison of the book).
+- Not tested: a posted bill saved from the real screen (step 4 will). The posting date must equal the invoice date, so step 4 must always set it. Not caught: a stray bill with both its number and shipment mistyped (needs a before and after comparison of the book).
 
 **Step 1, 27 December 2026**
 - GnuCash 5.5 runs in an ARM Ubuntu 24.04 container. Start: `docker compose up --build --detach`. Watch: http://localhost:6080/vnc.html. Test: `docker compose exec desktop pytest tests/test_desktop.py`.

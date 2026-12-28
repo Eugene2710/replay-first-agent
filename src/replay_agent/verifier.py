@@ -103,7 +103,7 @@ def _find_line_problems(
 def _find_posting_problems(
     book: ElementTree.Element, bill: ElementTree.Element, invoice: Invoice
 ) -> list[str]:
-    """Check that the bill is posted, with the right amount in each account."""
+    """Check that the bill is posted on the invoice date, with the right amount in each account."""
     if bill.find("invoice:posted", NAMESPACES) is None:
         return ["the bill is not posted"]
     # Money owed is stored as a negative amount in Accounts Payable. Comparing every account, and
@@ -113,14 +113,19 @@ def _find_posting_problems(
     for line in invoice.lines:
         expected[line.account] += line.quantity * line.unit_price
 
+    problems: list[str] = []
     saved: defaultdict[str, Decimal] = defaultdict(Decimal)
     for transaction in _find_all(book, "transaction"):
         if _text(transaction, "trn:id") != _text(bill, "invoice:posttxn"):
             continue
+        # This date decides which year the cost belongs to, and can differ from the bill's date.
+        posting_date: str = _text(transaction, "trn:date-posted/ts:date")[:10]
+        if posting_date != invoice.invoice_date.isoformat():
+            problems.append(f"posting date is '{posting_date}', expected '{invoice.invoice_date}'")
         for split in transaction.iterfind("trn:splits/trn:split", NAMESPACES):
             account: str = _account_path(book, _text(split, "split:account"))
             saved[account] += _to_decimal(_text(split, "split:value"))
-    return [
+    return problems + [
         f"posted amount for {account} is {saved[account]}, expected {expected[account]}"
         for account in sorted(saved.keys() | expected.keys())
         if saved[account] != expected[account]
