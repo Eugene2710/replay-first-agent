@@ -1,0 +1,312 @@
+"""Operate GnuCash through AT-SPI, the Linux accessibility interface.
+
+Works only inside the container. Three rules keep a wrong entry from going unnoticed:
+look a control up again before every use, use it only if exactly one matches, and read
+every box back after typing. Anything else raises DesktopError.
+"""
+
+import subprocess
+import time
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass
+from typing import Any
+
+import pyatspi
+from gi.repository import GLib
+
+# The accessibility library has no type hints, so its controls cannot be described more exactly.
+type AccessibleControl = Any
+
+TIMEOUT_SECONDS: float = 10
+POLL_SECONDS: float = 0.1
+# A box starts 6 pixels after its label. A box further away belongs to another label.
+LARGEST_GAP_PIXELS: int = 20
+# Far enough past the label to be inside the box, and not on its border.
+HIDDEN_BOX_OFFSET_PIXELS: int = 30
+
+
+class DesktopError(Exception):
+    """The screen is not as expected, so the run must stop instead of guessing."""
+
+
+@dataclass(frozen=True)
+class Element:
+    """A control and the place where it was when it was found."""
+
+    control: AccessibleControl
+    left: int
+    top: int
+    width: int
+    height: int
+
+
+def click(window_title: str, role: str, name: str) -> None:
+    """Click the one control with this role and exact name."""
+
+    def search() -> list[AccessibleControl]:
+        return [
+            control
+            for control in _controls_in_window(window_title)
+            if control.getRoleName() == role
+            and control.name == name
+            and _has_state(control, pyatspi.STATE_SENSITIVE)
+            # The items of a closed menu are not on the screen, but can still be clicked.
+            and (role == "menu item" or _has_state(control, pyatspi.STATE_SHOWING))
+        ]
+
+    description: str = f"{role} '{name}' in window '{window_title}'"
+    control: AccessibleControl = _wait_for_one(search, description)
+    if not control.queryAction().doAction(0):
+        raise DesktopError(f"clicking {description} was refused")
+
+
+def find_box(window_title: str, label: str) -> Element:
+    """Return the text box directly to the right of a label."""
+
+    def search() -> list[Element]:
+        elements: list[Element] = _visible_elements(window_title)
+        return [
+            box
+            for label_element in elements
+            if _is_label(label_element, label)
+            for box in elements
+            if box.control.getRoleName() == "text" and _is_beside(label_element, box)
+        ]
+
+    return _wait_for_one(search, f"box beside label '{label}' in window '{window_title}'")
+
+
+def read_box(window_title: str, label: str) -> str:
+    """Return the text in the box beside a label."""
+    return _text_of(find_box(window_title, label).control)
+
+
+def fill_box(window_title: str, label: str, text: str) -> None:
+    """Replace the text in the box beside a label, then read it back."""
+    _set_text(find_box(window_title, label), text)
+    _expect_text(window_title, label, text)
+
+
+def choose_suggestion(window_title: str, label: str, text: str) -> None:
+    """Pick an entry from the list GnuCash suggests while typing, then read it back."""
+    _set_text(find_box(window_title, label), "")
+    # Leave out the last character. The full text can then only come from a picked suggestion,
+    # so reading it back proves that GnuCash knows the entry, and not just that we typed it.
+    _run("xdotool", "type", text[:-1])
+    # Without a suggestion list, Return would press OK and save an unfinished bill.
+    _wait_until(_is_suggestion_list_open, f"no suggestion appeared for '{text}'")
+    press_key("Down")
+    press_key("Return")
+    _expect_text(window_title, label, text)
+    # GnuCash uses the entry, and moves the form, only after the box is left.
+    press_key("Tab")
+    _expect_text(window_title, label, text)
+
+
+def fill_hidden_box(window_title: str, label: str, text: str) -> None:
+    """Fill a box that the accessibility interface does not show, then read it back."""
+    _click_hidden_box(window_title, label)
+    press_key("ctrl+a")
+    _run("xdotool", "type", text)
+    # GnuCash checks and may change the text only after the box is left.
+    press_key("Tab")
+    saved: str = read_hidden_box(window_title, label)
+    if saved != text:
+        raise DesktopError(f"box beside '{label}' holds '{saved}', expected '{text}'")
+
+
+def read_hidden_box(window_title: str, label: str) -> str:
+    """Return the text of a box that the accessibility interface does not show, by copying it."""
+    # Empty the clipboard first, so that text copied earlier can never pass as this box's text.
+    _run("xclip", "-selection", "clipboard", "-in")
+    _click_hidden_box(window_title, label)
+    press_key("ctrl+a")
+    press_key("ctrl+c")
+
+    def has_copied() -> bool:
+        return _read_clipboard() != ""
+
+    _wait_until(has_copied, f"nothing could be copied from the box beside '{label}'")
+    return _read_clipboard()
+
+
+def wait_for_status_bar(window_title: str, expected: str) -> None:
+    """Wait until the status bar shows this text, which tells which grid column is active."""
+
+    def read() -> list[str]:
+        return [
+            element.control.name.strip()
+            for element in _visible_elements(window_title)
+            if element.control.getRoleName() == "status bar"
+        ]
+
+    def shows_expected() -> bool:
+        return read() == [expected]
+
+    _wait_until(shows_expected, f"the status bar does not show '{expected}'")
+
+
+def press_key(key: str) -> None:
+    """Press one key or combination, such as 'Tab' or 'ctrl+a', wherever the focus is."""
+    _run("xdotool", "key", key)
+
+
+def _wait_for_one[Found](search: Callable[[], list[Found]], description: str) -> Found:
+    """Repeat a search until it finds exactly one match, and raise if it never does."""
+    deadline: float = time.monotonic() + TIMEOUT_SECONDS
+    while True:
+        found: list[Found] = []
+        try:
+            found = search()
+        except GLib.GError:
+            # A control can vanish while a window opens or closes. Search again.
+            pass
+        if len(found) == 1:
+            return found[0]
+        if time.monotonic() > deadline:
+            raise DesktopError(f"expected exactly 1 {description}, found {len(found)}")
+        time.sleep(POLL_SECONDS)
+
+
+def _wait_until(is_ready: Callable[[], bool], problem: str) -> None:
+    """Repeat a check until it is true, and raise the problem if it never is."""
+    deadline: float = time.monotonic() + TIMEOUT_SECONDS
+    while True:
+        try:
+            if is_ready():
+                return
+        except GLib.GError:
+            # A control can vanish while a window opens or closes. Check again.
+            pass
+        if time.monotonic() > deadline:
+            raise DesktopError(problem)
+        time.sleep(POLL_SECONDS)
+
+
+def _expect_text(window_title: str, label: str, expected: str) -> None:
+    """Wait until the box beside a label holds this text, looking the box up every time."""
+
+    def holds_expected() -> bool:
+        return read_box(window_title, label) == expected
+
+    _wait_until(holds_expected, f"box beside '{label}' does not hold '{expected}'")
+
+
+def _set_text(box: Element, text: str) -> None:
+    """Put the focus in a box and replace its text."""
+    box.control.queryComponent().grabFocus()
+    box.control.queryEditableText().setTextContents(text)
+
+
+def _text_of(control: AccessibleControl) -> str:
+    """Return all the text in a control."""
+    return str(control.queryText().getText(0, -1))
+
+
+def _click_hidden_box(window_title: str, label: str) -> None:
+    """Click with the mouse just to the right of a label, looking the label up first."""
+
+    def search() -> list[Element]:
+        return [element for element in _visible_elements(window_title) if _is_label(element, label)]
+
+    found: Element = _wait_for_one(search, f"label '{label}' in window '{window_title}'")
+    column: int = found.left + found.width + HIDDEN_BOX_OFFSET_PIXELS
+    row: int = found.top + found.height // 2
+    _run("xdotool", "mousemove", str(column), str(row), "click", "1")
+
+    def no_visible_box_has_focus() -> bool:
+        return not any(
+            element.control.getRoleName() == "text"
+            and _has_state(element.control, pyatspi.STATE_FOCUSED)
+            for element in _visible_elements(window_title)
+        )
+
+    # If a box we can see still has the focus, the click missed and typing would overwrite it.
+    _wait_until(no_visible_box_has_focus, f"clicking the box beside '{label}' missed it")
+
+
+def _is_suggestion_list_open() -> bool:
+    """Tell whether a pop-up list is open. It is a separate window without a title."""
+    return any(
+        window.getRoleName() == "window" and window.name == "" for window in _visible_windows()
+    )
+
+
+def _is_label(element: Element, text: str) -> bool:
+    """Tell whether an element is the label with this exact text."""
+    return bool(element.control.getRoleName() == "label" and element.control.name == text)
+
+
+def _is_beside(label: Element, box: Element) -> bool:
+    """Tell whether a box is on the same row as a label, and starts just after it."""
+    # GnuCash does not link labels to boxes, so their positions are the only connection.
+    label_middle: int = label.top + label.height // 2
+    gap: int = box.left - (label.left + label.width)
+    return box.top <= label_middle <= box.top + box.height and 0 <= gap <= LARGEST_GAP_PIXELS
+
+
+def _visible_elements(window_title: str) -> list[Element]:
+    """Return every visible control in a window, with its position at this moment."""
+    elements: list[Element] = []
+    for control in _controls_in_window(window_title):
+        if _has_state(control, pyatspi.STATE_SHOWING):
+            component = control.queryComponent()
+            place = component.getExtents(pyatspi.DESKTOP_COORDS)
+            elements.append(Element(control, place.x, place.y, place.width, place.height))
+    return elements
+
+
+def _controls_in_window(window_title: str) -> list[AccessibleControl]:
+    """Return every control in the windows whose title contains this text."""
+    # Part of the title, because GnuCash adds to it: 'New Bill' becomes 'New Bill - INV-203'.
+    return [
+        control
+        for window in _visible_windows()
+        if window_title in window.name
+        for control in _walk(window)
+    ]
+
+
+def _visible_windows() -> list[AccessibleControl]:
+    """Return every window that is on the screen."""
+    return [
+        window
+        for application in pyatspi.Registry.getDesktop(0)
+        if application is not None
+        for window in application
+        if window is not None and _has_state(window, pyatspi.STATE_SHOWING)
+    ]
+
+
+def _walk(control: AccessibleControl) -> Iterator[AccessibleControl]:
+    """Go through a control and everything inside it."""
+    yield control
+    for child in control:
+        # A control that disappears while the list is read leaves None behind.
+        if child is not None:
+            yield from _walk(child)
+
+
+def _has_state(control: AccessibleControl, state: object) -> bool:
+    """Tell whether a control is in a state such as 'showing'."""
+    return bool(control.getState().contains(state))
+
+
+def _read_clipboard() -> str:
+    """Return the copied text, or empty text when there is none."""
+    # xclip fails when the clipboard is empty, which is a normal answer here.
+    return subprocess.run(
+        ["xclip", "-selection", "clipboard", "-out"], capture_output=True, text=True
+    ).stdout
+
+
+def _run(*command: str) -> None:
+    """Run a small program with no input, and raise if it fails."""
+    # xclip stays in the background to serve the clipboard, so waiting for its output would hang.
+    subprocess.run(
+        command,
+        check=True,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )

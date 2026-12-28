@@ -1,3 +1,5 @@
-# Send only the start script to Docker, so that .env can never end up in an image.
+# Send only what the image needs to Docker, so that .env can never end up in an image.
 *
-!docker/start.sh
+!docker/*.sh
+!pyproject.toml
+!uv.lock
