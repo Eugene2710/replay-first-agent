@@ -51,10 +51,16 @@ Tested on 26 December 2026 with GnuCash 5.5 on Ubuntu 24.04, on a virtual screen
 - Some names end in the single character `…`, not three dots: `New Bill…` is correct, `New Bill...` finds nothing.
 - Text boxes have **no name**, and their labels are **not linked** to them. Find a box by its position beside the label.
 - The New Bill window has two buttons named `Select…`, so a name alone can be ambiguous.
+- The **date box is invisible** to the accessibility interface, although its label is not. Click beside the label, and read the box back by copying it.
+- The window title changes from `New Bill` to `New Bill - INV-203` as the number is typed.
 
 **The form moves**
 - After a vendor is chosen, the Job row grows and pushes everything below it down by 17 pixels.
 - A click at the old Billing ID position then landed in Vendor. The shipment number was lost **with no error**. Always look the control up again just before using it, and read the box back after typing.
+
+**Dates can change without an error**
+- With the default date format, typing `12/22/2026` left `12/22/20`. The container therefore uses GnuCash's year-month-day format.
+- An impossible date such as `2026-13-45` is replaced with another date, with no message.
 
 **The line-item grid cannot be read**
 - The grid shows no cells to the accessibility interface, so no cell can be found by name.
@@ -79,7 +85,7 @@ Tested on 26 December 2026 with GnuCash 5.5 on Ubuntu 24.04, on a virtual screen
 - `samples/check_bill.py` reads a saved bill without opening GnuCash.
 
 ## Not tested yet
-- GnuCash inside a Docker container, including on an Apple silicon Mac
+- GnuCash inside a Docker container on an Intel computer (Apple silicon works)
 - What GnuCash does when a bill number is entered twice
 - Whether changing the language changes the control names (a possible changed-screen test)
 
