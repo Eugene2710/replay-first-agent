@@ -1,6 +1,6 @@
 """Check that code inside the container can see GnuCash's controls by name.
 
-Run inside the container: docker compose exec desktop pytest -m desktop
+Run inside the container: docker compose exec desktop pytest tests/test_desktop.py
 """
 
 import time
