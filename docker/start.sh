@@ -14,10 +14,7 @@ openbox &
 x11vnc -display "$DISPLAY" -localhost -forever -shared -nopw -quiet &
 websockify --web /usr/share/novnc 6080 localhost:5900 &
 
-# A fresh copy on every start. Removing the whole folder also clears an old lock file.
-rm -rf "$HOME/book"
-mkdir "$HOME/book"
-cp samples/test-books.gnucash "$HOME/book/"
+open-fresh-book
 
-# The container lives as long as GnuCash does.
-exec gnucash "$HOME/book/test-books.gnucash"
+# Keep the container running while tests close and open GnuCash.
+exec sleep infinity
