@@ -106,6 +106,8 @@ def test_changed_field_is_caught(tmp_path: Path, old: str, new: str, expected_pr
     [
         ("invoice:opened", "2026-12-22", "2026-12-21", "date"),
         ("invoice:currency", "USD", "SGD", "currency"),
+        # The wrong year would put the cost in the wrong year's accounts.
+        ("trn:date-posted", "2026-12-22", "2025-12-22", "posting date"),
         ("gnc:GncEntry", "1/1", "2/1", "line"),
     ],
 )
