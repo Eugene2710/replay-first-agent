@@ -1,13 +1,13 @@
 # Progress
 
-**Next step:** 4
+**Next step:** 5
 
 ## Done
 - [x] 0 By hand
 - [x] 1 Virtual desktop
 - [x] 2 Rules and verifier
 - [x] 3 Desktop adapter
-- [ ] 4 Fixed script
+- [x] 4 Fixed script
 - [ ] 5 Agent loop
 - [ ] 6 Save steps
 - [ ] 7 Replay
@@ -19,6 +19,13 @@
 
 ## Handoff notes
 Newest first, five lines at most per step: what changed, decisions and why, what is not tested, anything surprising.
+
+**Step 4, 28 December 2026**
+- `enter_invoice` in `src/replay_agent/fixed_script.py` refuses disputed, repeated or half-entered bills, then enters, posts, saves and verifies. It passed 5 out of 5 from fresh books, about 5 seconds each.
+- `is_bill_in_book` and `count_bills` are new in the verifier. Counting before and after shows a stray bill with a wrong number and shipment.
+- Surprise: Post Bill must be opened with the mouse (`choose_menu_item`), or the adapter can see no windows. See SPEC.
+- After a failure the half-entered bill stays on the screen for a person, and the next run refuses to start.
+- Not tested: other invoices that are allowed, the wrong posting account, a stray bill in a full run, and the automatic save question appearing during a run.
 
 **Step 3, 28 December 2026**
 - `src/replay_agent/desktop.py` clicks by name, fills and reads boxes beside labels, picks suggestions and waits for the status bar. It raises `DesktopError` unless exactly one control matches and the text reads back the same.

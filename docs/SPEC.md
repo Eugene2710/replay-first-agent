@@ -78,15 +78,18 @@ Tested on 26 December 2026 with GnuCash 5.5 on Ubuntu 24.04, on a virtual screen
 **Pop-ups seen**
 - "Tip of the Day" on opening. Its button is `Close`.
 - If GnuCash was killed earlier, "could not obtain the lock". `Open Anyway` is safe only for our own test copy.
-- Posting asks "Do you really want to post the invoice?" with dates and an account.
+- Posting asks "Do you really want to post the invoice?" with dates and an account. The dates start as the bill's own date.
+- After about five minutes with unsaved changes, GnuCash asks "Save file automatically?". That window is also titled `Question`.
+- While a question opened through the accessibility interface is on the screen, that connection sees no windows. Open Post Bill with real mouse clicks instead.
 
 **Saving**
+- GnuCash accepts the same bill number twice, with no warning.
+- A `*` at the start of the window title means there are unsaved changes.
 - Post Bill is in the Edit menu. Posting does not save the file: press Save afterwards.
 - `samples/check_bill.py` reads a saved bill without opening GnuCash.
 
 ## Not tested yet
 - GnuCash inside a Docker container on an Intel computer (Apple silicon works)
-- What GnuCash does when a bill number is entered twice
 - Whether changing the language changes the control names (a possible changed-screen test)
 
 ## Out of scope
