@@ -1,6 +1,6 @@
 # Progress
 
-**Next step:** 11
+**Next step:** 12 (optional)
 
 ## Done
 - [x] 0 By hand
@@ -14,11 +14,18 @@
 - [x] 8 Repair
 - [x] 9 Browser
 - [x] 10 Experiment
-- [ ] 11 Write-up
+- [x] 11 Write-up
 - [ ] 12 Mistral (optional)
 
 ## Handoff notes
 Newest first, five lines at most per step: what changed, decisions and why, what is not tested, anything surprising.
+
+**Step 11, 30 December 2026**
+- `README.md` is rewritten and checked against the code, `docs/RESULTS.md` explains its terms and puts better and worse side by side, and `docs/DEMO.md` is a two-minute demo to follow. `python -m replay_agent.load_steps` (new) loads the steps in `tests/data`, so a fresh clone can replay without a key.
+- Proof: the README's commands were followed in a separate clone with its own containers and `runs`. The free part worked without a key, and the three paid commands cost $0.0057 together. 335 quick and 63 desktop tests passed there.
+- Surprise: a renamed website button stops the run at once. The 10 second wait applies only to a screen that does not look as saved.
+- Not tested: cloning from GitHub (a local clone was used), the desktop tests as one command (they ran split over four containers), the experiment from the clone, the demo at full length, Linux and Intel computers. On Linux the container may not be able to write to `runs/`.
+- Before the repository becomes public: no key was found in any commit, but 33 commits show the owner's private email address. The owner still has to decide about that, check for employer names, and choose a licence.
 
 **Step 10, 29 December 2026**
 - `./scripts/run_experiment.sh 5 0.18 NAME.jsonl` does all runs in a container of its own and prints the table (`experiment.py`, `results.py`). 85 runs took 36 minutes and cost $0.104, and a trial $0.010. Results and limits are in `docs/RESULTS.md`; the raw log is in `results/` (not committed).
