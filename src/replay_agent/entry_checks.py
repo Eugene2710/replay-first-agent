@@ -9,16 +9,30 @@ from replay_agent.verifier import count_records, find_bill_problems, is_bill_in_
 # Posting a bill writes one transaction. Entering it must not create an account.
 EXPECTED_NEW_RECORDS: dict[str, int] = {"bill": 1, "transaction": 1, "account": 0}
 
+# The currency of the test book.
+BOOK_CURRENCY: str = "USD"
+
 
 class EntryError(Exception):
     """The bill was refused before it was entered, or the saved bill is wrong."""
 
 
 def check_may_enter(invoice: Invoice, book_path: Path, has_unsaved_changes: bool) -> None:
-    """Raise unless the price is right and the bill is not in the book yet."""
+    """Raise unless the price is right, the bill can be entered and it is not in the book yet."""
     reasons: list[str] = find_dispute_reasons(invoice)
     if reasons:
         raise EntryError(f"{invoice.invoice_number} is disputed: {'; '.join(reasons)}")
+    # GnuCash posts in the book's own currency without a warning. The verifier would notice, but
+    # only after the wrong bill has been saved.
+    if invoice.currency != BOOK_CURRENCY:
+        raise EntryError(
+            f"{invoice.invoice_number} is in {invoice.currency}, but the book is in {BOOK_CURRENCY}"
+        )
+    # The program that types takes a minus sign for an option and fails, which would leave a
+    # half-entered bill on the screen.
+    for line in invoice.lines:
+        if line.quantity < 0 or line.unit_price < 0:
+            raise EntryError(f"the line {line.description} has a negative amount")
     # GnuCash accepts the same bill number twice without a warning.
     if is_bill_in_book(book_path, invoice):
         raise EntryError(f"{invoice.invoice_number} is already in the book")
