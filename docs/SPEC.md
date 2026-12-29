@@ -31,10 +31,11 @@ When a system has no API or file import, companies choose between scripts that b
 | Safety check | Code that allows or blocks each action. Not a prompt |
 | Verifier | Reads the saved file. Never trusts the screen |
 
-Saved step, as built in step 6. Step 8 adds an `intent`:
+Saved step. The `intent` tells the model what the step is for when it has to be repaired:
 
 ```json
 {
+  "intent": "Enter the shipment number: {shipment_number}",
   "action": "fill_box",
   "arguments": {"window": "New Bill", "label": "Billing ID", "text": "{shipment_number}"},
   "expect_before": {"windows": ["*test-books.gnucash - Accounts - GnuCash", "New Bill - {invoice_number}"], "status_bar": ""},
@@ -76,6 +77,7 @@ Tested on 26 December 2026 with GnuCash 5.5 on Ubuntu 24.04, on a virtual screen
 
 - After a value is typed, the status bar shows that value instead of the column text.
 - Return or Tab after the Unit Price finishes the line. The status bar then shows the bill's date in words, such as `Saturday 05 December 2026`.
+- Leaving a half-typed line, with Return or by pressing Tab past Unit Price, keeps it as its own line. The next line shows the same column texts, so the values end up on two lines while the total is still right.
 - When a description repeats an earlier line, GnuCash fills in the rest of the line by itself, and the status bar shows values such as `1.00`.
 
 **Pop-ups seen**

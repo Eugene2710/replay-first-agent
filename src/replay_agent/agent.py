@@ -6,6 +6,7 @@ Run inside the container: python -m replay_agent.agent INV-203
 import os
 import subprocess
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -43,9 +44,12 @@ def run_agent(
         started_at=datetime.now(UTC).isoformat(timespec="seconds"),
     )
 
+    def check(call: ToolCall) -> None:
+        check_action(call, invoice, screen)
+
     def enter() -> str:
         try:
-            return _run_loop(invoice, planner, screen, limits, record)
+            return run_loop(planner, screen, limits, record, check)
         except anthropic.APIError as error:
             return f"the model could not be reached: {type(error).__name__}"
 
@@ -54,10 +58,17 @@ def run_agent(
     return record
 
 
-def _run_loop(
-    invoice: Invoice, planner: Planner, screen: Screen, limits: Limits, record: RunRecord
+def run_loop(
+    planner: Planner,
+    screen: Screen,
+    limits: Limits,
+    record: RunRecord,
+    check: Callable[[ToolCall], None],
 ) -> str:
-    """Ask for actions and run them until something says stop. Return the reason."""
+    """Ask for actions and run them until something says stop. Return the reason.
+
+    `check` raises ToolError to block an action, and also decides whether finish is accepted.
+    """
     results: list[ToolResult] = []
     state: dict[str, Any] | None = _read_state(screen)
     while True:
@@ -74,7 +85,7 @@ def _run_loop(
 
         results = []
         for call in turn.calls:
-            result: ToolResult = _run_action(call, invoice, screen, results)
+            result: ToolResult = _run_action(call, screen, results, check)
             results.append(result)
             before: dict[str, Any] | None = state
             # Looking changes nothing, and reading the screen again takes about 0.1 seconds.
@@ -92,14 +103,17 @@ def _run_loop(
 
 
 def _run_action(
-    call: ToolCall, invoice: Invoice, screen: Screen, earlier: list[ToolResult]
+    call: ToolCall,
+    screen: Screen,
+    earlier: list[ToolResult],
+    check: Callable[[ToolCall], None],
 ) -> ToolResult:
     """Check and run one action, and turn a failure into an answer for the model."""
     # The model chose all actions of a turn together, before it knew that one would fail.
     if any(result.is_error for result in earlier):
         return ToolResult(call.call_id, "not run, because an earlier action failed", True)
     try:
-        check_action(call, invoice, screen)
+        check(call)
         if call.name in ("finish", "give_up"):
             return ToolResult(call.call_id, "accepted", False)
         return ToolResult(call.call_id, screen.run(call), False)

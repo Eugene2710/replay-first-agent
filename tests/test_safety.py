@@ -8,7 +8,8 @@ import pytest
 
 from replay_agent.invoice import Invoice, load_invoices
 from replay_agent.planner import ToolCall
-from replay_agent.safety import check_action
+from replay_agent.safety import check_action, check_repair_action
+from replay_agent.steps import ScreenState, Step
 from replay_agent.tools import TOOL_DEFINITIONS, ToolError
 
 INVOICE: Invoice = load_invoices(Path(__file__).parent.parent / "samples" / "invoices.json")[0]
@@ -166,3 +167,68 @@ def test_every_tool_is_known_to_the_safety_check() -> None:
         "finish",
         "give_up",
     }
+
+
+def check_repair(saved: tuple[str, dict[str, Any]], tried: tuple[str, dict[str, Any]]) -> None:
+    """Check one action of the model while this saved step is being repaired."""
+    screen: ScreenState = ScreenState(windows=[], status_bar="")
+    step: Step = Step(
+        intent="", action=saved[0], arguments=saved[1], expect_before=screen, expect_after=screen
+    )
+    check_repair_action(ToolCall("1", *tried), step)
+
+
+def fill(label: str, text: str) -> tuple[str, dict[str, Any]]:
+    """Return the action that fills a box in the New Bill window."""
+    return "fill_box", {"window": "New Bill", "label": label, "text": text}
+
+
+def press(window: str, button: str) -> tuple[str, dict[str, Any]]:
+    """Return the action that clicks a button."""
+    return "click", {"window": window, "button": button}
+
+
+@pytest.mark.parametrize(
+    ("saved", "tried"),
+    [
+        (SAVE, SAVE),
+        (fill("Reference", "SHP-1001"), fill("Billing ID", "SHP-1001")),
+        (press("New Bill", "Create"), press("New Bill", "OK")),
+        (("choose_menu_item", {"item": "Approve"}), POST),
+        # Reading, moving in the grid and closing a pop-up are always possible.
+        (SAVE, ("look", {"window": "New Bill"})),
+        (TYPE_PRICE, TAB),
+        (SAVE, press("Question", "No, not this time")),
+        (SAVE, press("GnuCash Tip Of The Day", "Close")),
+    ],
+)
+def test_repair_may_do_the_failed_step(
+    saved: tuple[str, dict[str, Any]], tried: tuple[str, dict[str, Any]]
+) -> None:
+    """Also when its control has another name now."""
+    check_repair(saved, tried)
+
+
+@pytest.mark.parametrize(
+    ("saved", "tried"),
+    [
+        (fill("Reference", "SHP-1001"), press("New Bill", "OK")),
+        # Starting again would lose the boxes that earlier steps have filled.
+        (fill("Reference", "SHP-1001"), press("New Bill", "Cancel")),
+        (fill("Reference", "SHP-1001"), NEW_BILL),
+        (fill("Reference", "SHP-1001"), fill("Bill ID", "INV-203")),
+        (fill("Bill ID", "SHP-1001"), fill("Billing ID", "SHP-1001")),
+        (TAB, TYPE_PRICE),
+        (TAB, POST),
+        (NEW_BILL, POST),
+        (POST, CONFIRM_POST),
+        (CONFIRM_POST, SAVE),
+        (press("New Bill", "OK"), press("New Bill", "Cancel")),
+    ],
+)
+def test_repair_may_not_do_another_step(
+    saved: tuple[str, dict[str, Any]], tried: tuple[str, dict[str, Any]]
+) -> None:
+    """The other steps are replayed, or were already done."""
+    with pytest.raises(ToolError, match="blocked"):
+        check_repair(saved, tried)

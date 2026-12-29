@@ -16,10 +16,12 @@ from replay_agent.planner import ToolCall
 from replay_agent.run_log import RunRecord
 from replay_agent.safety import ScreenFacts
 from replay_agent.steps import ScreenState
+from replay_agent.tools import ToolError
 from replay_agent.verifier import count_records
 
 # The stop reason of a run that did everything it wanted to do. The verifier still decides.
 FINISHED: str = "finished"
+POLL_SECONDS: float = 0.1
 
 
 class Screen(ScreenFacts, Protocol):
@@ -74,3 +76,33 @@ def run_entry(
     record.success = record.stop_reason == FINISHED and not problems
     if problems and record.stop_reason == FINISHED:
         record.stop_reason = f"the saved bill is wrong: {'; '.join(problems)}"
+
+
+def wait_for_state(
+    screen: Screen, expected: ScreenState, wait_seconds: float
+) -> ScreenState | None:
+    """Read the screen until it is as expected or time is up. Return the last one read."""
+    # A late window is not a changed screen, so one look is not enough to call it different.
+    deadline: float = time.monotonic() + wait_seconds
+    while True:
+        state: ScreenState | None = None
+        try:
+            state = screen.read_state()
+        except ToolError:
+            # Unreadable for the moment. It does not match, so it is read again or reported.
+            pass
+        if state == expected or time.monotonic() > deadline:
+            return state
+        time.sleep(POLL_SECONDS)
+
+
+def describe_difference(expected: ScreenState, seen: ScreenState | None) -> str:
+    """Say in words how the screen differs from the saved one."""
+    if seen is None:
+        return "the screen could not be read"
+    differences: list[str] = []
+    if seen.windows != expected.windows:
+        differences.append(f"the windows are {seen.windows}, not {expected.windows}")
+    if seen.status_bar != expected.status_bar:
+        differences.append(f"the status bar shows '{seen.status_bar}', not '{expected.status_bar}'")
+    return " and ".join(differences)

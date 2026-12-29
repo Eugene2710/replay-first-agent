@@ -1,6 +1,6 @@
 # Progress
 
-**Next step:** 8
+**Next step:** 9
 
 ## Done
 - [x] 0 By hand
@@ -11,7 +11,7 @@
 - [x] 5 Agent loop
 - [x] 6 Save steps
 - [x] 7 Replay
-- [ ] 8 Repair
+- [x] 8 Repair
 - [ ] 9 Browser
 - [ ] 10 Experiment
 - [ ] 11 Write-up
@@ -19,6 +19,13 @@
 
 ## Handoff notes
 Newest first, five lines at most per step: what changed, decisions and why, what is not tested, anything surprising.
+
+**Step 8, 29 December 2026**
+- `docker compose exec desktop python -m replay_agent.replay INV-205 --repair` sends only a step that does not fit to the model (`repair.py`), within 10 calls and $0.02 per run. Without `--repair` nothing changed. With one saved box name changed, 4 of 4 real Haiku runs repaired it in 3 calls, about $0.0006 each, and the next replay made none.
+- "Done" is decided by code: the saved screen must show, a value must really have been entered, and no key may have left the invoice line. `check_repair_action` blocks every other step. After verification only the new control name is saved, never the screens or pop-ups of that run, so a window that is gone or new for good costs a repair in every run.
+- A separate review found two real faults before the commit, now fixed and tested: a pop-up seen once was saved and broke all later replays, and a repair that moved to the next invoice line saved a wrong bill with the right total.
+- For step 10: the changed control was a changed saved step, not a changed screen. A name GnuCash itself changes is not on the safety list, so that run stops. The only real screen change tried is a tip that was already closed.
+- Not tested: the real model on another kind of step, two repairs in one run on the real screen, and a repair in the second invoice line.
 
 **Review of step 7, 29 December 2026**
 - A separate review found no way for a wrong bill to be reported as a success, and one real gap in code shared by all approaches: an invoice in EUR was posted and saved as USD, and noticed only afterwards.

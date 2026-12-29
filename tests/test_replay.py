@@ -29,18 +29,21 @@ SAVED: ScreenState = state("book - View Bill - {invoice_number} - GnuCash")
 # Far fewer steps than a real bill needs. The pretend screen saves a finished book at the end.
 STEPS: list[Step] = [
     Step(
+        intent="",
         action="choose_menu_item",
         arguments={"item": "New Bill…"},
         expect_before=ACCOUNTS,
         expect_after=NEW_BILL,
     ),
     Step(
+        intent="",
         action="fill_box",
         arguments={"window": "New Bill", "label": "Bill ID", "text": "{invoice_number}"},
         expect_before=NEW_BILL,
         expect_after=NUMBERED,
     ),
     Step(
+        intent="",
         action="click",
         arguments={"window": "- GnuCash", "button": "Save"},
         expect_before=NUMBERED,

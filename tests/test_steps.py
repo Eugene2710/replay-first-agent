@@ -127,9 +127,10 @@ def whole_run(invoice: Invoice) -> PretendRun:
 
 
 def original_steps(run: PretendRun) -> list[Step]:
-    """Return what the run did, without any placeholders."""
+    """Return what the run did, without any placeholders and without saying what it is for."""
     return [
         Step(
+            intent="",
             action=action["tool"],
             arguments=action["input"],
             expect_before=action["before"],
@@ -138,6 +139,11 @@ def original_steps(run: PretendRun) -> list[Step]:
         for action in run.actions
         if action["tool"] != "finish"
     ]
+
+
+def without_intents(steps: list[Step]) -> list[Step]:
+    """Return the steps without their descriptions, which a run does not record."""
+    return [step.model_copy(update={"intent": ""}) for step in steps]
 
 
 def find_values(steps: list[Step], invoice: Invoice) -> list[str]:
@@ -170,14 +176,37 @@ def test_filling_in_the_same_invoice_gives_the_original_actions() -> None:
     """Nothing is lost by using placeholders."""
     run: PretendRun = whole_run(INVOICE)
     steps: list[Step] = make_steps(INVOICE, run.record())
-    assert [fill_step(step, INVOICE) for step in steps] == original_steps(run)
+    filled: list[Step] = [fill_step(step, INVOICE) for step in steps]
+    assert without_intents(filled) == original_steps(run)
 
 
 def test_filling_in_another_invoice_gives_the_actions_for_that_invoice() -> None:
     """Every value lands in its own field, also where INV-203 has the same value twice."""
     steps: list[Step] = make_steps(INVOICE, whole_run(INVOICE).record())
     expected: list[Step] = original_steps(whole_run(OTHER_INVOICE))
-    assert [fill_step(step, OTHER_INVOICE) for step in steps] == expected
+    filled: list[Step] = [fill_step(step, OTHER_INVOICE) for step in steps]
+    assert without_intents(filled) == expected
+
+
+def test_every_step_says_what_it_is_for() -> None:
+    """A repair needs the purpose, because the name of the control may be what changed."""
+    steps: list[Step] = make_steps(INVOICE, whole_run(INVOICE).record())
+    intents: list[str] = [fill_step(step, OTHER_INVOICE).intent for step in steps]
+    assert intents[:6] == [
+        "Open the window for a new bill",
+        "Enter the invoice number: INV-300",
+        "Enter the invoice date: 2027-01-05",
+        "Enter the vendor: Another Carrier",
+        "Enter the shipment number: SHP-2000",
+        "Confirm the New Bill window, which opens the bill",
+    ]
+    assert "Enter the unit price: 9" in intents
+    assert f"Move in the grid until the status bar shows '{QUANTITY}'" in intents
+    assert intents[-3:] == [
+        "Open the window for posting the bill",
+        "Confirm the posting",
+        "Save the book",
+    ]
 
 
 def test_a_line_can_also_be_finished_with_tab() -> None:

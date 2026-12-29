@@ -8,7 +8,16 @@ import anthropic
 import httpx2
 import pytest
 
-from replay_agent.planner import ClaudePlanner, ToolResult, Turn, Usage, cost_of
+from replay_agent.planner import (
+    INSTRUCTIONS,
+    REPAIR_INSTRUCTIONS,
+    ClaudePlanner,
+    ToolResult,
+    Turn,
+    Usage,
+    cost_of,
+)
+from replay_agent.tools import REPAIR_TOOL_DEFINITIONS, TOOL_DEFINITIONS
 
 MODEL: str = "claude-haiku-5-5"
 
@@ -94,6 +103,31 @@ def test_answer_is_read_and_the_conversation_only_grows() -> None:
     first, second = client.requests
     assert second["messages"][: len(first["messages"])] == first["messages"]
     assert second["messages"][-1]["content"][0]["tool_use_id"] == "t1"
+
+
+def test_a_repair_has_its_own_instructions() -> None:
+    """Told to enter a whole bill, the model would not stop after one step."""
+    client: PretendClient = PretendClient(make_answer(), make_answer())
+    make_planner(client).next_turn([])
+    ClaudePlanner(
+        client,  # type: ignore[arg-type]
+        MODEL,
+        "Enter the vendor.",
+        REPAIR_INSTRUCTIONS,
+        REPAIR_TOOL_DEFINITIONS,
+    ).next_turn([])
+    whole, repair = client.requests
+    assert whole["system"] == INSTRUCTIONS
+    assert whole["tools"] == TOOL_DEFINITIONS
+    assert repair["system"] == REPAIR_INSTRUCTIONS
+    names: list[list[str]] = [
+        [tool["name"] for tool in request["tools"]] for request in client.requests
+    ]
+    assert names[0] == names[1]
+    changed: list[str] = [
+        new["name"] for old, new in zip(whole["tools"], repair["tools"], strict=True) if old != new
+    ]
+    assert changed == ["finish"]
 
 
 def test_actions_of_a_cut_off_answer_are_not_run() -> None:

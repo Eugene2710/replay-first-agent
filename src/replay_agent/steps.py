@@ -31,6 +31,15 @@ COLUMN_FIELDS: dict[str, str] = {
 FIXED_STATUS_TEXTS: frozenset[str] = frozenset({"", "Enter the type of Entry", *COLUMN_FIELDS})
 # GnuCash sets the posting date to the bill's own date, so it does not have to be filled in.
 OPTIONAL_BOXES: frozenset[str] = frozenset({"Post Date"})
+# What a click or menu item is for. A repair needs this when the control has another name.
+CONTROL_INTENTS: dict[tuple[str, str], str] = {
+    ("GnuCash Tip Of The Day", "Close"): "Close the tip of the day",
+    ("New Bill", "OK"): "Confirm the New Bill window, which opens the bill",
+    ("Question", "OK"): "Confirm the posting",
+    ("- GnuCash", "Save"): "Save the book",
+    ("", "New Bill…"): "Open the window for a new bill",
+    ("", "Post Bill"): "Open the window for posting the bill",
+}
 # These actions change nothing on the screen.
 ACTIONS_LEFT_OUT: frozenset[str] = frozenset({"look", "finish"})
 
@@ -53,6 +62,7 @@ class Step(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
+    intent: str
     action: str
     arguments: dict[str, str]
     expect_before: ScreenState
@@ -87,6 +97,20 @@ def fill_placeholders(text: str, invoice: Invoice) -> str:
     return re.sub(r"\{[^{}]*\}", value_of, text)
 
 
+def describe_intent(action: str, arguments: dict[str, str], after: ScreenState) -> str:
+    """Say what a step is for, with placeholders and without the name of a box."""
+    value: str = arguments.get("text", arguments.get("date", ""))
+    if value:
+        # '{lines[0].unit_price}' becomes 'unit price'. A box name would mislead once it changes.
+        field: str = value.strip("{}").split(".")[-1].replace("_", " ")
+        return f"Enter the {field}: {value}"
+    if action == "press_key":
+        return f"Move in the grid until the status bar shows '{after.status_bar}'"
+    window: str = arguments.get("window", "")
+    control: str = arguments.get("button", arguments.get("item", ""))
+    return CONTROL_INTENTS.get((window, control), f"Use '{control}'")
+
+
 def fill_step(step: Step, invoice: Invoice) -> Step:
     """Return the step as it should be done for this invoice."""
 
@@ -97,6 +121,7 @@ def fill_step(step: Step, invoice: Invoice) -> Step:
         )
 
     return Step(
+        intent=fill_placeholders(step.intent, invoice),
         action=step.action,
         arguments={
             name: fill_placeholders(value, invoice) for name, value in step.arguments.items()
@@ -151,7 +176,11 @@ class _StepMaker:
             self._finished_lines += 1
             self._is_price_typed = False
         return Step(
-            action=action["tool"], arguments=arguments, expect_before=before, expect_after=after
+            intent=describe_intent(action["tool"], arguments, after),
+            action=action["tool"],
+            arguments=arguments,
+            expect_before=before,
+            expect_after=after,
         )
 
     def check_every_field_was_filled(self) -> None:

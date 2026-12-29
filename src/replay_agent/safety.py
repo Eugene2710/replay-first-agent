@@ -8,6 +8,7 @@ from typing import Any, Protocol
 
 from replay_agent.invoice import Invoice
 from replay_agent.planner import ToolCall
+from replay_agent.steps import BOX_FIELDS, COLUMN_FIELDS, Step
 from replay_agent.tools import KEYS, MENU_ITEMS, TOOL_DEFINITIONS, WINDOWS, ToolError
 from replay_agent.verifier import PAYABLE_ACCOUNT
 
@@ -23,6 +24,15 @@ ALLOWED_BUTTONS: frozenset[tuple[str, str]] = frozenset(
         (POST_WINDOW, "Cancel"),
         (POST_WINDOW, "No, not this time"),
         (MAIN_WINDOW, "Save"),
+    }
+)
+
+# These only close a window that a saved step did not expect.
+POPUP_BUTTONS: frozenset[tuple[str, str]] = frozenset(
+    {
+        ("GnuCash Tip Of The Day", "Close"),
+        (POST_WINDOW, "Cancel"),
+        (POST_WINDOW, "No, not this time"),
     }
 )
 
@@ -87,6 +97,52 @@ def check_action(call: ToolCall, invoice: Invoice, screen: ScreenFacts) -> None:
     else:
         # Reading and giving up change nothing. Any other tool needs a rule here first.
         _require(call.name in ("look", "give_up"), f"there is no rule for '{call.name}'")
+
+
+def check_repair_action(call: ToolCall, step: Step) -> None:
+    """Raise ToolError if the model wants to do another step than the one being repaired.
+
+    This comes on top of check_action and replaces nothing in it.
+    """
+    # Without this the model could finish the bill by itself: confirm a window whose box is still
+    # empty, or start again and lose the boxes that earlier steps have filled.
+    _check_arguments(call)
+    if call.name in ("look", "press_key", "give_up"):
+        return
+    if call.name == "click" and (call.input["window"], call.input["button"]) in POPUP_BUTTONS:
+        return
+    _require(is_action_for_step(call, step), f"only this step may be done: {step.intent}")
+
+
+def is_action_for_step(call: ToolCall, step: Step) -> bool:
+    """Tell whether an action does what this step was saved for."""
+    if call.name != step.action:
+        return False
+    if call.name == "press_key":
+        return True
+    for name in ("text", "date"):
+        if call.input.get(name) != step.arguments.get(name):
+            return False
+    if call.name == "click" and call.input["window"] != step.arguments["window"]:
+        return False
+    # A saved name that this program does not know is an old name of the control. A known one
+    # belongs to a certain step, so another control is then a different step.
+    return _control_of(call.input) == _control_of(step.arguments) or not _is_known(step.arguments)
+
+
+def _control_of(arguments: dict[str, Any]) -> str:
+    """Return the name of the button, menu item, box or grid column."""
+    return next(
+        str(arguments[name]) for name in ("button", "item", "label", "column") if name in arguments
+    )
+
+
+def _is_known(arguments: dict[str, Any]) -> bool:
+    """Tell whether the program has a rule for this control."""
+    control: str = _control_of(arguments)
+    if "button" in arguments:
+        return (arguments["window"], control) in ALLOWED_BUTTONS
+    return control in MENU_ITEMS or control in BOX_FIELDS or control in COLUMN_FIELDS
 
 
 def _require(is_allowed: bool, reason: str) -> None:
