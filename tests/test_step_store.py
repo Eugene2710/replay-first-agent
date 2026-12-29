@@ -12,7 +12,11 @@ def step(key: str) -> Step:
     """Return a small step that can be told apart by its key."""
     screen: ScreenState = ScreenState(windows=["Edit Bill - {invoice_number}…"], status_bar="")
     return Step(
-        action="press_key", arguments={"key": key}, expect_before=screen, expect_after=screen
+        intent="Move",
+        action="press_key",
+        arguments={"key": key},
+        expect_before=screen,
+        expect_after=screen,
     )
 
 
