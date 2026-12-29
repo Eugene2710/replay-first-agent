@@ -15,7 +15,7 @@ from replay_agent.steps import ScreenState
 from replay_agent.tools import ToolError
 
 PROJECT_PATH: Path = Path(__file__).parent.parent
-ALLOWED_INVOICE, DISPUTED_INVOICE = load_invoices(PROJECT_PATH / "samples" / "invoices.json")
+ALLOWED_INVOICE, DISPUTED_INVOICE = load_invoices(PROJECT_PATH / "samples" / "invoices.json")[:2]
 LIMITS: Limits = Limits(model_calls=5, cost_dollars=Decimal("0.10"))
 FILL_NUMBER: ToolCall = ToolCall(
     "1", "fill_box", {"window": "New Bill", "label": "Bill ID", "text": "INV-203"}

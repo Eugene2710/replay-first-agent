@@ -26,5 +26,19 @@
     "total_charged": "482.50",
     "agreed_price": "450.00",
     "expected_outcome": "dispute"
+  },
+  {
+    "invoice_number": "INV-205",
+    "vendor": "Example Harbour Freight",
+    "shipment_number": "SHP-1003",
+    "invoice_date": "2026-12-05",
+    "currency": "USD",
+    "lines": [
+      {"description": "Base freight, Singapore to Jakarta", "account": "Expenses:Freight", "quantity": "2", "unit_price": "315.50"},
+      {"description": "Port handling", "account": "Expenses:Freight", "quantity": "3", "unit_price": "12.25"}
+    ],
+    "total_charged": "667.75",
+    "agreed_price": "667.75",
+    "expected_outcome": "enter"
   }
 ]
