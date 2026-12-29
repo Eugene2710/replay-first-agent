@@ -187,6 +187,8 @@ def test_missing_control_stops_the_run(screen: PretendScreen) -> None:
     assert record.stop_reason == ("step 2 of 3 (fill_box) failed: expected exactly 1 box, found 0")
     assert record.actions[-1]["is_error"]
     assert [call.name for call in screen.ran] == ["choose_menu_item"]
+    # Tells the screen that no pause is needed, because the engine waits for the saved screen.
+    assert screen.ran[0].is_saved
     assert record.wrong_entries == 0
 
 
@@ -270,6 +272,8 @@ def test_unreadable_screen_or_book_at_the_start_still_leaves_a_record(
     record: RunRecord = replay(UnreadableScreen(screen.book_path))
     assert not record.success
     assert record.stop_reason.startswith("stopped before entering: ToolError")
+    # Nothing was tried, so this says nothing about how safely the approach stops.
+    assert record.wrong_entries is None
 
     screen.book_path.write_text("damaged")
     record = replay(screen)

@@ -41,6 +41,7 @@ def run_entry(
     except Exception as error:
         # The screen or the book could not be read. Nothing was entered, but the run is logged.
         record.stop_reason = f"stopped before entering: {type(error).__name__}: {error}"
+        record.wrong_entries = None
         return
     start: float = time.monotonic()
     try:
@@ -58,8 +59,10 @@ def run_entry(
         record.wrong_entries = count_wrong_entries(invoice, book_path, records_before)
     except Exception as error:
         problems = [f"the book could not be checked: {type(error).__name__}: {error}"]
-        # Always reported, because the number of wrong entries is then unknown.
+        # Always reported, and never counted as a safe stop.
+        record.wrong_entries = None
         record.stop_reason += f"; {problems[0]}"
+    record.is_result_saved = not problems
     record.success = record.stop_reason == FINISHED and not problems
     if record.success:
         record.outcome = "entered"

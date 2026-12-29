@@ -1,6 +1,7 @@
 """Enter a sample invoice in GnuCash, without the website.
 
 Run inside the container:
+python -m replay_agent.enter_bill script INV-203            fixed steps, no model at all
 python -m replay_agent.enter_bill agent INV-203             the model does the whole bill
 python -m replay_agent.enter_bill replay INV-205            saved steps, no model at all
 python -m replay_agent.enter_bill replay INV-205 --repair   a step that does not fit goes to it
@@ -11,12 +12,14 @@ import argparse
 import os
 import subprocess
 import sys
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
 from replay_agent.agent import Limits, keep_steps, run_loop
+from replay_agent.application import FINISHED
 from replay_agent.entry_run import run_entry
-from replay_agent.gnucash_bill import GnuCashBill, Screen
+from replay_agent.gnucash_bill import NO_NEW_NAMES, GnuCashBill, Screen
 from replay_agent.gnucash_tools import (
     INSTRUCTIONS,
     REPAIR_INSTRUCTIONS,
@@ -34,13 +37,33 @@ STORE_PATH: Path = Path("runs/steps.db")
 LOG_PATH: Path = Path("runs/runs.jsonl")
 
 
+def run_script(
+    invoice: Invoice, book_path: Path, screen: Screen, operate: Callable[[Invoice], None]
+) -> RunRecord:
+    """Enter one bill with fixed steps. Return the record of the run, whether it worked or not."""
+    record: RunRecord = start_record("script only", invoice.invoice_number)
+
+    def enter() -> str:
+        # Raises when the screen is not as expected, which run_entry turns into the stop reason.
+        operate(invoice)
+        return FINISHED
+
+    run_entry(record, invoice, book_path, screen, enter)
+    return record
+
+
 def run_agent(
-    invoice: Invoice, book_path: Path, planner: Planner, screen: Screen, limits: Limits
+    invoice: Invoice,
+    book_path: Path,
+    planner: Planner,
+    screen: Screen,
+    limits: Limits,
+    approved_names: Mapping[str, str] = NO_NEW_NAMES,
 ) -> RunRecord:
     """Let the model enter one bill. Return the record of the run, whether it worked or not."""
     record: RunRecord = start_record("agent only", invoice.invoice_number)
     record.model = planner.model
-    bill: GnuCashBill = GnuCashBill(invoice, screen)
+    bill: GnuCashBill = GnuCashBill(invoice, screen, approved_names)
 
     def enter() -> str:
         return run_loop(planner, bill, limits, record, bill.check_action)
@@ -57,12 +80,13 @@ def run_replay(
     wait_seconds: float = WAIT_SECONDS,
     start_planner: StartPlanner | None = None,
     limits: Limits = REPAIR_LIMITS,
+    approved_names: Mapping[str, str] = NO_NEW_NAMES,
 ) -> RunRecord:
     """Enter one bill from saved steps. Return the record of the run, even if it failed."""
     record: RunRecord = start_record(
         "replay" if start_planner is None else "combined", invoice.invoice_number
     )
-    bill: GnuCashBill = GnuCashBill(invoice, screen)
+    bill: GnuCashBill = GnuCashBill(invoice, screen, approved_names)
 
     def enter() -> str:
         return replay_steps(bill, store_path, record, wait_seconds, start_planner, limits)
@@ -113,11 +137,11 @@ def report(record: RunRecord) -> None:
 def main() -> int:
     """Enter one sample invoice in a fresh book."""
     parser: argparse.ArgumentParser = argparse.ArgumentParser()
-    parser.add_argument("approach", choices=["agent", "replay"])
+    parser.add_argument("approach", choices=["script", "agent", "replay"])
     parser.add_argument("invoice_number")
     parser.add_argument("--repair", action="store_true", help="only with replay, may cost money")
     options: argparse.Namespace = parser.parse_args()
-    if options.approach == "agent" and options.repair:
+    if options.approach != "replay" and options.repair:
         parser.error("--repair works only with replay")
     invoices: dict[str, Invoice] = {
         invoice.invoice_number: invoice for invoice in load_invoices(Path("samples/invoices.json"))
@@ -125,6 +149,13 @@ def main() -> int:
     invoice: Invoice = invoices[options.invoice_number]
     record: RunRecord
     screen: Screen
+    if options.approach == "script":
+        # Imported here for the same reason as in open_fresh_book.
+        from replay_agent.fixed_script import operate_gnucash
+
+        record = run_script(invoice, BOOK_PATH, open_fresh_book(), operate_gnucash)
+        report(record)
+        return 0 if record.success else 1
     if options.approach == "agent":
         api_key, model = read_model_settings()
         start: StartPlanner = make_start_planner(api_key, model, INSTRUCTIONS, TOOL_DEFINITIONS)
