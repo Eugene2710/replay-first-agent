@@ -97,3 +97,13 @@ TOOL_DEFINITIONS: Any = [
         reason=_text("What went wrong"),
     ),
 ]
+
+# The same actions, but during a repair finish means one step and not the whole bill.
+REPAIR_TOOL_DEFINITIONS: Any = [
+    (
+        _tool("finish", "Say that the step is done and the screen to reach is showing.")
+        if definition["name"] == "finish"
+        else definition
+    )
+    for definition in TOOL_DEFINITIONS
+]
