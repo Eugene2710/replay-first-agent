@@ -9,9 +9,10 @@ from pathlib import Path
 import pytest
 
 from replay_agent import desktop
-from replay_agent.fixed_script import EntryError, enter_invoice
+from replay_agent.entry_checks import EntryError
+from replay_agent.fixed_script import enter_invoice
 from replay_agent.invoice import load_invoices
-from replay_agent.verifier import count_bills, find_bill_problems
+from replay_agent.verifier import count_records, find_bill_problems
 
 pytestmark = pytest.mark.desktop
 
@@ -32,14 +33,14 @@ def test_whole_bill_is_entered_and_verified(attempt: int) -> None:
     enter_invoice(ALLOWED_INVOICE, BOOK_PATH)
     # The script verifies its own work. Verify again here, so the test does not rely on that.
     assert find_bill_problems(BOOK_PATH, ALLOWED_INVOICE) == []
-    assert count_bills(BOOK_PATH) == 1
+    assert count_records(BOOK_PATH)["bill"] == 1
 
 
 def test_disputed_invoice_is_never_entered() -> None:
     """INV-204 costs more than was agreed, so GnuCash must not be touched."""
     with pytest.raises(EntryError, match="the agreed price is 450.00"):
         enter_invoice(DISPUTED_INVOICE, BOOK_PATH)
-    assert count_bills(BOOK_PATH) == 0
+    assert count_records(BOOK_PATH)["bill"] == 0
     assert not desktop.has_unsaved_changes()
 
 
@@ -64,7 +65,7 @@ def test_lost_key_press_stops_before_posting(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr(desktop, "type_text", lose_a_key)
     with pytest.raises(desktop.DesktopError, match=r"'Total:' shows '\$387.00'"):
         enter_invoice(ALLOWED_INVOICE, BOOK_PATH)
-    assert count_bills(BOOK_PATH) == 0
+    assert count_records(BOOK_PATH)["bill"] == 0
 
     # The half-entered bill is only on the screen, where the file cannot show it.
     with pytest.raises(EntryError, match="unsaved changes"):

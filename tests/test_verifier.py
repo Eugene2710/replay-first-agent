@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from replay_agent.invoice import Invoice, load_invoices
-from replay_agent.verifier import count_bills, find_bill_problems, is_bill_in_book
+from replay_agent.verifier import count_records, find_bill_problems, is_bill_in_book
 
 PROJECT_PATH: Path = Path(__file__).parent.parent
 POSTED_BOOK_PATH: Path = PROJECT_PATH / "tests" / "data" / "inv-203-posted.gnucash"
@@ -83,6 +83,12 @@ def test_duplicate_bill_is_caught(tmp_path: Path, second_number: str, second_shi
         ("<invoice:billing_id>SHP-1001<", "<invoice:billing_id>SHP-1002<", "shipment number"),
         ("<invoice:billing_id>SHP-1001</invoice:billing_id>", "", "shipment number"),
         ("<entry:description>Fuel surcharge<", "<entry:description>Fuel<", "line"),
+        # The Action column stays empty, because the invoice has nothing for it.
+        (
+            "<entry:description>Fuel surcharge</entry:description>",
+            "<entry:description>Fuel surcharge</entry:description><entry:action>x</entry:action>",
+            "action",
+        ),
         ("<entry:b-price>7000/100<", "<entry:b-price>7001/100<", "line"),
         # GnuCash leaves the price out of the file when it was never typed in.
         ("<entry:b-price>7000/100</entry:b-price>", "", "line"),
@@ -170,7 +176,9 @@ def test_existing_bill_is_found_before_entering(tmp_path: Path) -> None:
     assert is_bill_in_book(book_path, INVOICE)
 
 
-def test_bills_are_counted_whatever_their_number() -> None:
-    """Counting before and after shows a stray bill that no search by number would find."""
-    assert count_bills(EMPTY_BOOK_PATH) == 0
-    assert count_bills(POSTED_BOOK_PATH) == 1
+def test_entering_a_bill_adds_one_bill_and_one_transaction() -> None:
+    """Counting before and after shows stray records that no search by number would find."""
+    before: dict[str, int] = count_records(EMPTY_BOOK_PATH)
+    after: dict[str, int] = count_records(POSTED_BOOK_PATH)
+    added: dict[str, int] = {kind: after[kind] - before[kind] for kind in after}
+    assert added == {"bill": 1, "transaction": 1, "account": 0}
