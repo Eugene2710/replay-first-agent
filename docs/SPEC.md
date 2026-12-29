@@ -87,6 +87,7 @@ Tested on 26 December 2026 with GnuCash 5.5 on Ubuntu 24.04, on a virtual screen
 
 **Saving**
 - GnuCash accepts the same bill number twice, with no warning.
+- A bill is posted in the book's own currency, whatever the invoice says. Other currencies are refused before entry.
 - A `*` at the start of the window title means there are unsaved changes.
 - Post Bill is in the Edit menu. Posting does not save the file: press Save afterwards.
 - `samples/check_bill.py` reads a saved bill without opening GnuCash.
