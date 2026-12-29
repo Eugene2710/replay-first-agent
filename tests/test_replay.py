@@ -252,3 +252,23 @@ def test_disputed_repeated_and_half_entered_bills_are_refused(screen: PretendScr
     shutil.copyfile(PROJECT_PATH / "tests/data/inv-203-posted.gnucash", screen.book_path)
     assert "already in the book" in replay(screen).stop_reason
     assert screen.ran == []
+
+
+def test_unreadable_screen_or_book_at_the_start_still_leaves_a_record(
+    screen: PretendScreen,
+) -> None:
+    """Every run is logged, also one that ended before its first step."""
+
+    class UnreadableScreen(PretendScreen):
+        def has_unsaved_changes(self) -> bool:
+            raise ToolError("expected exactly 1 steady screen, found 0")
+
+    record: RunRecord = replay(UnreadableScreen(screen.book_path))
+    assert not record.success
+    assert record.stop_reason.startswith("stopped before entering: ToolError")
+
+    screen.book_path.write_text("damaged")
+    record = replay(screen)
+    assert not record.success
+    assert record.stop_reason.startswith("stopped before entering: ")
+    assert screen.ran == []

@@ -43,12 +43,16 @@ def run_entry(
 
     `enter` operates the screen and returns why it stopped, which is FINISHED if all went well.
     """
-    records_before: dict[str, int] = count_records(book_path)
     try:
+        records_before: dict[str, int] = count_records(book_path)
         check_may_enter(invoice, book_path, screen.has_unsaved_changes())
     except EntryError as error:
         # A refused invoice is logged like any other run, and shows that no model was called.
         record.stop_reason = f"refused: {error}"
+        return
+    except Exception as error:
+        # The screen or the book could not be read. Nothing was entered, but the run is logged.
+        record.stop_reason = f"stopped before entering: {type(error).__name__}: {error}"
         return
     start: float = time.monotonic()
     try:

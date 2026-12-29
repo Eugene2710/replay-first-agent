@@ -20,6 +20,13 @@
 ## Handoff notes
 Newest first, five lines at most per step: what changed, decisions and why, what is not tested, anything surprising.
 
+**Review of step 7, 29 December 2026**
+- A separate review found no way for a wrong bill to be reported as a success, and one real gap in code shared by all approaches: an invoice in EUR was posted and saved as USD, and noticed only afterwards.
+- `check_may_enter` now refuses any currency but USD, and lines with a negative amount, which stopped halfway because the typing program takes a minus sign for an option.
+- A run that cannot read the screen or the book at the start is now logged too. The rate-limit seconds have a test.
+- Known limit: a New Bill box that changes after it was read back, for example by someone typing in the viewer, is noticed only after saving.
+- Not tested: GnuCash failing to open at all, which still ends without a log record.
+
 **Step 7, 29 December 2026**
 - `docker compose exec desktop python -m replay_agent.replay INV-205` enters a bill from `runs/steps.db` with zero model calls. `replay.py` compares the window titles and the status bar exactly before and after each step, waits up to 10 seconds, and stops without trying again. `entry_run.py` holds the checks and measuring shared with the agent.
 - INV-205 is a new sample invoice. `tests/data/steps-from-inv-203.jsonl` holds the 30 steps of the real Haiku run, so the replay test needs no model and no `runs` folder.

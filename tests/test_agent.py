@@ -204,6 +204,13 @@ def test_unsaved_changes_stop_the_run_before_the_model(book_path: Path) -> None:
     assert planner.received == []
 
 
+def test_time_spent_waiting_for_rate_limits_is_recorded(run: Callable[..., RunRecord]) -> None:
+    """The experiment shows this time separately, so it must not get lost."""
+    planner: ScriptedPlanner = ScriptedPlanner([FINISH])
+    planner.rate_limit_seconds = 2.5
+    assert run(planner).rate_limit_seconds == 2.5
+
+
 def test_step_limit_stops_a_model_that_never_finishes(run: Callable[..., RunRecord]) -> None:
     """Without this limit the loop would run for ever."""
     record: RunRecord = run(ScriptedPlanner([FILL_NUMBER]))
