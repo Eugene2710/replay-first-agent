@@ -10,11 +10,12 @@ from pathlib import Path
 import pytest
 
 from replay_agent import desktop
+from replay_agent.enter_bill import run_replay
 from replay_agent.gnucash_screen import GnuCashScreen
+from replay_agent.gnucash_steps import store_name
 from replay_agent.invoice import Invoice, load_invoices
 from replay_agent.planner import Planner, ToolCall, ToolResult, Turn, Usage
 from replay_agent.repair import keep_repairs
-from replay_agent.replay import run_replay
 from replay_agent.run_log import RunRecord
 from replay_agent.step_store import load_steps, save_steps
 from replay_agent.steps import Step
@@ -94,15 +95,15 @@ def test_changed_control_is_repaired_once(
     monkeypatch.setattr(desktop, "TIMEOUT_SECONDS", 3)
     store_path: Path = tmp_path / "steps.db"
     old: Step = STEPS[SHIPMENT].model_copy(update={"arguments": STEPS[SHIPMENT].arguments | change})
-    save_steps(store_path, 2, [*STEPS[:SHIPMENT], old, *STEPS[SHIPMENT + 1 :]])
+    save_steps(store_path, store_name(INVOICE), [*STEPS[:SHIPMENT], old, *STEPS[SHIPMENT + 1 :]])
 
     planner: PreparedPlanner = PreparedPlanner(LOOK, FILL_SHIPMENT, FINISH)
     record: RunRecord = replay(planner, store_path)
     check_saved_bill(record)
     assert planner.repairs == 1
     assert record.model_calls == 3
-    keep_repairs(INVOICE, record, store_path)
-    assert load_steps(store_path, 2) == STEPS
+    keep_repairs(store_name(INVOICE), record, store_path)
+    assert load_steps(store_path, store_name(INVOICE)) == STEPS
 
     subprocess.run(["open-fresh-book"], check=True)
     again: RunRecord = replay(PreparedPlanner(), store_path)
@@ -113,14 +114,14 @@ def test_changed_control_is_repaired_once(
 def test_closed_tip_is_repaired_and_the_step_is_kept(tmp_path: Path) -> None:
     """A real change of the screen: a person already closed the tip of the day."""
     store_path: Path = tmp_path / "steps.db"
-    save_steps(store_path, 2, STEPS)
+    save_steps(store_path, store_name(INVOICE), STEPS)
     desktop.click("Tip Of The Day", "push button", "Close")
     planner: PreparedPlanner = PreparedPlanner(FINISH)
     record: RunRecord = replay(planner, store_path)
     check_saved_bill(record)
     assert planner.repairs == 1
-    keep_repairs(INVOICE, record, store_path)
-    assert load_steps(store_path, 2) == STEPS
+    keep_repairs(store_name(INVOICE), record, store_path)
+    assert load_steps(store_path, store_name(INVOICE)) == STEPS
 
 
 @pytest.mark.parametrize("keys", [["Return", "Tab", "Tab"], ["Tab"] * 7])
@@ -131,7 +132,7 @@ def test_repair_that_leaves_the_line_saves_nothing(keys: list[str], tmp_path: Pa
         number for number, step in enumerate(STEPS) if step.action == "type_text"
     )
     old: Step = STEPS[position].model_copy(update={"arguments": {"key": "Down"}})
-    save_steps(store_path, 2, [*STEPS[:position], old, *STEPS[position + 1 :]])
+    save_steps(store_path, store_name(INVOICE), [*STEPS[:position], old, *STEPS[position + 1 :]])
     presses: list[ToolCall] = [ToolCall("4", "press_key", {"key": key}) for key in keys]
     give_up: ToolCall = ToolCall("5", "give_up", {"reason": "the line was left"})
     planner: PreparedPlanner = PreparedPlanner(*presses, FINISH, give_up)

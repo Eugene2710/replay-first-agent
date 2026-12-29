@@ -5,8 +5,8 @@ from collections.abc import Callable
 from typing import Any
 
 from replay_agent import desktop
+from replay_agent.gnucash_safety import MAIN_WINDOW, POST_WINDOW
 from replay_agent.planner import ToolCall
-from replay_agent.safety import MAIN_WINDOW, POST_WINDOW
 from replay_agent.steps import ScreenState
 from replay_agent.tools import ToolError
 

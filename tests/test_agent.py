@@ -7,7 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from replay_agent.agent import Limits, keep_steps, run_agent
+from replay_agent.agent import Limits, keep_steps
+from replay_agent.enter_bill import run_agent
+from replay_agent.gnucash_bill import GnuCashBill
 from replay_agent.invoice import Invoice, load_invoices
 from replay_agent.planner import ToolCall, ToolResult, Turn, Usage
 from replay_agent.run_log import RunRecord, append_record
@@ -91,6 +93,10 @@ class PretendScreen:
     def is_posted(self, invoice_number: str) -> bool:
         """Tell whether the bill on the screen is posted."""
         return True
+
+
+# Only for making steps, which never looks at the screen.
+ALLOWED_BILL: GnuCashBill = GnuCashBill(ALLOWED_INVOICE, PretendScreen(Path("unused")))
 
 
 @pytest.fixture
@@ -309,7 +315,7 @@ def test_failed_unverified_and_refused_runs_save_nothing(
         DISPUTED_INVOICE, book_path, ScriptedPlanner([FINISH]), PretendScreen(book_path), LIMITS
     )
     for record in (failed, unverified, refused):
-        message: str = keep_steps(ALLOWED_INVOICE, record, store_path)
+        message: str = keep_steps(ALLOWED_BILL, record, store_path)
         assert message == "no steps saved: the run was not verified"
         assert not store_path.exists()
 
@@ -320,7 +326,7 @@ def test_verified_run_with_an_unknown_screen_saves_nothing(
     """The bill is right, but the run did not fill in every field, so it cannot be repeated."""
     record: RunRecord = run(ScriptedPlanner([SAVE], [FINISH]))
     assert record.success
-    assert keep_steps(ALLOWED_INVOICE, record, tmp_path / "steps.db").startswith("no steps saved")
+    assert keep_steps(ALLOWED_BILL, record, tmp_path / "steps.db").startswith("no steps saved")
     assert not (tmp_path / "steps.db").exists()
 
 

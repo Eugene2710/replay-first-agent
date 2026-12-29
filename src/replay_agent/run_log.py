@@ -2,7 +2,7 @@
 
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel
 
@@ -14,6 +14,9 @@ class RunRecord(BaseModel):
     invoice_number: str
     model: str
     started_at: str
+    # Disputed means that the invoice is wrong. This is the only place where that is noted: a
+    # person decides what to tell the carrier. A success is always "entered".
+    outcome: Literal["entered", "disputed", "stopped"] = "stopped"
     success: bool = False
     stop_reason: str = ""
     seconds: float = 0

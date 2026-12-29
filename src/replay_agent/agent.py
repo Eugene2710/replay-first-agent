@@ -1,27 +1,21 @@
-"""Let a model enter a bill by choosing one action after another: the "agent only" approach.
+"""Let a model do a task by choosing one action after another.
 
-Run inside the container: python -m replay_agent.agent INV-203
+Used for a whole task (the "agent only" approach) and, with stricter checks, to repair one step.
 """
 
-import os
-import subprocess
-import sys
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import anthropic
 
-from replay_agent.entry_run import FINISHED, Screen, run_entry
-from replay_agent.invoice import Invoice, load_invoices
-from replay_agent.planner import ClaudePlanner, Planner, ToolCall, ToolResult, Turn
-from replay_agent.run_log import RunRecord, append_record
-from replay_agent.safety import check_action
+from replay_agent.application import FINISHED, Application, read_state_or_none
+from replay_agent.planner import Planner, ToolCall, ToolResult, Turn
+from replay_agent.run_log import RunRecord
 from replay_agent.step_store import save_steps
-from replay_agent.steps import Step, StepError, make_steps
+from replay_agent.steps import ScreenState, Step, StepError
 from replay_agent.tools import ToolError
 
 
@@ -33,34 +27,9 @@ class Limits:
     cost_dollars: Decimal = Decimal("0.10")
 
 
-def run_agent(
-    invoice: Invoice, book_path: Path, planner: Planner, screen: Screen, limits: Limits
-) -> RunRecord:
-    """Enter one bill and return the record of the run, whether it worked or not."""
-    record: RunRecord = RunRecord(
-        approach="agent only",
-        invoice_number=invoice.invoice_number,
-        model=planner.model,
-        started_at=datetime.now(UTC).isoformat(timespec="seconds"),
-    )
-
-    def check(call: ToolCall) -> None:
-        check_action(call, invoice, screen)
-
-    def enter() -> str:
-        try:
-            return run_loop(planner, screen, limits, record, check)
-        except anthropic.APIError as error:
-            return f"the model could not be reached: {type(error).__name__}"
-
-    run_entry(record, invoice, book_path, screen, enter)
-    record.rate_limit_seconds = planner.rate_limit_seconds
-    return record
-
-
 def run_loop(
     planner: Planner,
-    screen: Screen,
+    application: Application,
     limits: Limits,
     record: RunRecord,
     check: Callable[[ToolCall], None],
@@ -69,8 +38,26 @@ def run_loop(
 
     `check` raises ToolError to block an action, and also decides whether finish is accepted.
     """
+    record.model = planner.model
+    try:
+        return _ask_and_act(planner, application, limits, record, check)
+    except anthropic.APIError as error:
+        return f"the model could not be reached: {type(error).__name__}"
+    finally:
+        # Added, because one run can hold several conversations.
+        record.rate_limit_seconds += planner.rate_limit_seconds
+
+
+def _ask_and_act(
+    planner: Planner,
+    application: Application,
+    limits: Limits,
+    record: RunRecord,
+    check: Callable[[ToolCall], None],
+) -> str:
+    """Do the work of run_loop, without handling a model that cannot be reached."""
     results: list[ToolResult] = []
-    state: dict[str, Any] | None = _read_state(screen)
+    state: dict[str, Any] | None = _read_as_dict(application)
     while True:
         # Checked before each call, so a run can go over the cost limit by one call at most.
         if record.model_calls >= limits.model_calls:
@@ -85,14 +72,14 @@ def run_loop(
 
         results = []
         for call in turn.calls:
-            result: ToolResult = _run_action(call, screen, results, check)
+            result: ToolResult = _run_action(call, application, results, check)
             results.append(result)
             before: dict[str, Any] | None = state
             # Looking changes nothing, and reading the screen again takes about 0.1 seconds.
             if call.name != "look":
-                state = _read_state(screen)
+                state = _read_as_dict(application)
             record.actions.append(
-                {"tool": call.name, "input": call.input}
+                {"application": application.name, "tool": call.name, "input": call.input}
                 | {"answer": result.text, "is_error": result.is_error}
                 | {"before": before, "after": state}
             )
@@ -104,7 +91,7 @@ def run_loop(
 
 def _run_action(
     call: ToolCall,
-    screen: Screen,
+    application: Application,
     earlier: list[ToolResult],
     check: Callable[[ToolCall], None],
 ) -> ToolResult:
@@ -116,19 +103,17 @@ def _run_action(
         check(call)
         if call.name in ("finish", "give_up"):
             return ToolResult(call.call_id, "accepted", False)
-        return ToolResult(call.call_id, screen.run(call), False)
+        return ToolResult(call.call_id, application.run(call), False)
     except ToolError as error:
         return ToolResult(call.call_id, str(error), True)
 
 
-def _read_state(screen: Screen) -> dict[str, Any] | None:
+def _read_as_dict(application: Application) -> dict[str, Any] | None:
     """Return what the screen shows, or None if it cannot be read."""
     # Not an error for the model: the action worked, and it would do the same action again.
     # A run with a missing screen is not saved as steps.
-    try:
-        return screen.read_state().model_dump()
-    except ToolError:
-        return None
+    state: ScreenState | None = read_state_or_none(application)
+    return None if state is None else state.model_dump()
 
 
 def _add_to_record(record: RunRecord, turn: Turn) -> None:
@@ -141,50 +126,18 @@ def _add_to_record(record: RunRecord, turn: Turn) -> None:
     record.cost_dollars += turn.cost
 
 
-def keep_steps(invoice: Invoice, record: RunRecord, store_path: Path) -> str:
+def keep_steps(application: Application, record: RunRecord, store_path: Path) -> str:
     """Save the steps of a verified run, and say in words what was saved."""
+    # One run can operate several applications, and each has its own steps.
+    own_actions: list[dict[str, Any]] = [
+        action for action in record.actions if action["application"] == application.name
+    ]
     try:
         # Complete before the store is opened, so a run that does not fit leaves it untouched.
-        steps: list[Step] = make_steps(invoice, record)
+        steps: list[Step] = application.make_steps(
+            record.model_copy(update={"actions": own_actions})
+        )
     except StepError as error:
         return f"no steps saved: {error}"
-    save_steps(store_path, len(invoice.lines), steps)
-    return f"{len(steps)} steps saved for invoices with {len(invoice.lines)} lines"
-
-
-def describe_task(invoice: Invoice) -> str:
-    """Return the task for the model. The agreed price is left out: code has checked it."""
-    return "Enter this invoice:\n" + invoice.model_dump_json(exclude={"agreed_price"}, indent=2)
-
-
-def main(invoice_number: str) -> int:
-    """Enter one sample invoice in a fresh book with the model named in AGENT_MODEL."""
-    # Imported here because it works only in the container, and the tests also run on the Mac.
-    from replay_agent.gnucash_screen import GnuCashScreen
-
-    api_key: str = os.environ.get("AGENT_ANTHROPIC_API_KEY", "")
-    model: str = os.environ.get("AGENT_MODEL", "")
-    if not api_key or not model:
-        print("Set AGENT_ANTHROPIC_API_KEY and AGENT_MODEL in .env, then recreate the container.")
-        return 2
-    invoices: dict[str, Invoice] = {
-        invoice.invoice_number: invoice for invoice in load_invoices(Path("samples/invoices.json"))
-    }
-    invoice: Invoice = invoices[invoice_number]
-    subprocess.run(["open-fresh-book"], check=True)
-    screen: GnuCashScreen = GnuCashScreen()
-    # Retries inside the client would hide how long a rate limit made us wait.
-    client: anthropic.Anthropic = anthropic.Anthropic(api_key=api_key, max_retries=0)
-    planner: ClaudePlanner = ClaudePlanner(client, model, describe_task(invoice))
-    book_path: Path = Path.home() / "book" / "test-books.gnucash"
-    record: RunRecord = run_agent(invoice, book_path, planner, screen, Limits())
-    append_record(Path("runs/runs.jsonl"), record)
-    print(record.model_dump_json(indent=2, exclude={"actions"}))
-    print(keep_steps(invoice, record, Path("runs/steps.db")))
-    return 0 if record.success else 1
-
-
-if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit("Usage: python -m replay_agent.agent <invoice number>")
-    sys.exit(main(sys.argv[1]))
+    save_steps(store_path, application.name, steps)
+    return f"{len(steps)} steps saved for '{application.name}'"

@@ -11,12 +11,15 @@ from typing import Any
 
 import pytest
 
-from replay_agent.agent import Limits, keep_steps, run_agent
+from replay_agent.agent import Limits, keep_steps
+from replay_agent.enter_bill import run_agent
+from replay_agent.gnucash_bill import GnuCashBill
+from replay_agent.gnucash_safety import check_action
 from replay_agent.gnucash_screen import GnuCashScreen
+from replay_agent.gnucash_steps import placeholder_values, store_name
 from replay_agent.invoice import Invoice, load_invoices
 from replay_agent.planner import ToolCall, ToolResult, Turn, Usage
 from replay_agent.run_log import RunRecord
-from replay_agent.safety import check_action
 from replay_agent.step_store import load_steps
 from replay_agent.steps import Step, fill_step
 from replay_agent.tools import ToolError
@@ -100,13 +103,13 @@ def test_prepared_actions_enter_a_verified_bill(tmp_path: Path) -> None:
     assert "status bar: Enter the Entry Description" in planner.answers
 
     store_path: Path = tmp_path / "steps.db"
-    message: str = keep_steps(INVOICE, record, store_path)
-    steps: list[Step] = load_steps(store_path, len(INVOICE.lines))
+    message: str = keep_steps(GnuCashBill(INVOICE, GnuCashScreen()), record, store_path)
+    steps: list[Step] = load_steps(store_path, store_name(INVOICE))
     assert steps, message
     done: list[dict[str, Any]] = [
         action for action in record.actions if action["tool"] not in ("look", "finish")
     ]
-    filled: list[Step] = [fill_step(step, INVOICE) for step in steps]
+    filled: list[Step] = [fill_step(step, placeholder_values(INVOICE)) for step in steps]
     assert [(step.action, step.arguments) for step in filled] == [
         (action["tool"], action["input"]) for action in done
     ]

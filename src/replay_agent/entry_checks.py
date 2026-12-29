@@ -17,11 +17,20 @@ class EntryError(Exception):
     """The bill was refused before it was entered, or the saved bill is wrong."""
 
 
-def check_may_enter(invoice: Invoice, book_path: Path, has_unsaved_changes: bool) -> None:
-    """Raise unless the price is right, the bill can be entered and it is not in the book yet."""
+class DisputeError(EntryError):
+    """The invoice itself is wrong, so a person has to talk to the carrier."""
+
+
+def check_price(invoice: Invoice) -> None:
+    """Raise if the invoice does not charge exactly what was agreed. Needs no GnuCash."""
     reasons: list[str] = find_dispute_reasons(invoice)
     if reasons:
-        raise EntryError(f"{invoice.invoice_number} is disputed: {'; '.join(reasons)}")
+        raise DisputeError(f"{invoice.invoice_number} is disputed: {'; '.join(reasons)}")
+
+
+def check_may_enter(invoice: Invoice, book_path: Path, has_unsaved_changes: bool) -> None:
+    """Raise unless the price is right, the bill can be entered and it is not in the book yet."""
+    check_price(invoice)
     # GnuCash posts in the book's own currency without a warning. The verifier would notice, but
     # only after the wrong bill has been saved.
     if invoice.currency != BOOK_CURRENCY:

@@ -9,10 +9,11 @@ import httpx2
 import pytest
 
 from replay_agent.agent import Limits
+from replay_agent.enter_bill import run_replay
+from replay_agent.gnucash_steps import placeholder_values, store_name
 from replay_agent.invoice import Invoice, load_invoices
-from replay_agent.planner import Planner, ToolCall, ToolResult, Turn, Usage
+from replay_agent.planner import Planner, ToolCall, ToolResult, Turn, Usage, make_start_planner
 from replay_agent.repair import keep_repairs
-from replay_agent.replay import make_start_planner, run_replay
 from replay_agent.run_log import RunRecord
 from replay_agent.step_store import load_steps, save_steps
 from replay_agent.steps import ScreenState, Step, fill_step
@@ -66,7 +67,7 @@ class PretendScreen:
         """Start before the first step."""
         self.book_path = book_path
         self.saved_book = PROJECT_PATH / "tests/data/inv-203-posted.gnucash"
-        self.script: list[Step] = [fill_step(step, INVOICE) for step in STEPS]
+        self.script: list[Step] = [fill_step(step, placeholder_values(INVOICE)) for step in STEPS]
         self.position = 0
         # The question appears when this many steps are done, and stays until it is answered.
         self.question_at: int | None = None
@@ -166,7 +167,7 @@ def replay(
     screen: PretendScreen, model: PretendModel, steps: list[Step], limits: Limits = LIMITS
 ) -> RunRecord:
     """Save the steps and replay them, with the pretend model for repairs."""
-    save_steps(store_of(screen), len(INVOICE.lines), steps)
+    save_steps(store_of(screen), store_name(INVOICE), steps)
     return run_replay(
         INVOICE,
         screen.book_path,
@@ -203,8 +204,8 @@ def test_one_changed_control_is_repaired_and_the_rest_is_replayed(screen: Preten
     # 30 replayed steps, of which one failed, and the three actions of the model.
     assert len(record.actions) == 33
 
-    keep_repairs(INVOICE, record, store_of(screen))
-    repaired: list[Step] = load_steps(store_of(screen), len(INVOICE.lines))
+    keep_repairs(store_name(INVOICE), record, store_of(screen))
+    repaired: list[Step] = load_steps(store_of(screen), store_name(INVOICE))
     assert repaired == STEPS
 
     screen.position = 0
@@ -232,8 +233,8 @@ def test_step_that_was_not_needed_once_is_kept(screen: PretendScreen) -> None:
     record: RunRecord = replay(screen, PretendModel([FINISH]), STEPS)
     assert record.success, record.stop_reason
     assert record.model_calls == 1
-    keep_repairs(INVOICE, record, store_of(screen))
-    assert load_steps(store_of(screen), len(INVOICE.lines)) == STEPS
+    keep_repairs(store_name(INVOICE), record, store_of(screen))
+    assert load_steps(store_of(screen), store_name(INVOICE)) == STEPS
 
 
 def test_unexpected_window_after_a_step_is_repaired(screen: PretendScreen) -> None:
@@ -243,8 +244,8 @@ def test_unexpected_window_after_a_step_is_repaired(screen: PretendScreen) -> No
     assert record.success, record.stop_reason
     assert record.model_calls == 2
     # The question will not be there next time, so nothing about it may be saved.
-    keep_repairs(INVOICE, record, store_of(screen))
-    assert load_steps(store_of(screen), len(INVOICE.lines)) == STEPS
+    keep_repairs(store_name(INVOICE), record, store_of(screen))
+    assert load_steps(store_of(screen), store_name(INVOICE)) == STEPS
 
 
 def test_late_window_is_not_saved_as_the_expected_screen(screen: PretendScreen) -> None:
@@ -268,8 +269,8 @@ def test_late_window_is_not_saved_as_the_expected_screen(screen: PretendScreen) 
     model: PretendModel = PretendModel([CONFIRM_BILL], [FINISH])
     record: RunRecord = replay(late, model, steps_with(CONFIRM, button="Create"))
     assert record.success, record.stop_reason
-    keep_repairs(INVOICE, record, store_of(late))
-    assert load_steps(store_of(late), len(INVOICE.lines)) == STEPS
+    keep_repairs(store_name(INVOICE), record, store_of(late))
+    assert load_steps(store_of(late), store_name(INVOICE)) == STEPS
 
 
 def test_repair_that_leaves_the_line_is_refused(screen: PretendScreen) -> None:
@@ -317,7 +318,7 @@ def test_key_that_stays_on_the_line_is_accepted(screen: PretendScreen) -> None:
 def test_unknown_model_is_refused_before_the_bill_is_started() -> None:
     """Its cost could not be limited, and halfway through a bill is too late to notice."""
     with pytest.raises(ValueError, match="no price"):
-        make_start_planner("no key", "claude-unknown")
+        make_start_planner("no key", "claude-unknown", "", [])
 
 
 def test_renamed_button_is_repaired(screen: PretendScreen) -> None:
@@ -413,5 +414,5 @@ def test_repair_is_not_saved_when_the_bill_is_wrong(screen: PretendScreen) -> No
     screen.saved_book = PROJECT_PATH / "samples" / "test-books.gnucash"
     record: RunRecord = replay(screen, PretendModel([FILL_SHIPMENT], [FINISH]), RENAMED_BOX)
     assert not record.success
-    assert "no steps saved" in keep_repairs(INVOICE, record, store_of(screen))
-    assert load_steps(store_of(screen), len(INVOICE.lines)) == RENAMED_BOX
+    assert "no steps saved" in keep_repairs(store_name(INVOICE), record, store_of(screen))
+    assert load_steps(store_of(screen), store_name(INVOICE)) == RENAMED_BOX

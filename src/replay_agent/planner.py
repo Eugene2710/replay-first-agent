@@ -5,13 +5,12 @@ without changing the loop.
 """
 
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Protocol
 
 import anthropic
-
-from replay_agent.tools import TOOL_DEFINITIONS
 
 # Dollars for one million tokens: new input, written to cache, read from cache, output.
 # From platform.claude.com/docs/en/about-claude/pricing, read on 28 December 2026.
@@ -25,45 +24,6 @@ PRICES: dict[str, Prices] = {"claude-haiku-5-5": HAIKU_PRICES}
 MAX_OUTPUT_TOKENS: int = 16_000
 MAX_ATTEMPTS: int = 4
 DEFAULT_WAIT_SECONDS: float = 10
-
-GNUCASH_FACTS: str = """What to know about GnuCash:
-- In the New Bill window, the invoice number is the Bill ID and the shipment number is the \
-Billing ID.
-- After the New Bill window is confirmed, the bill opens in the main window with its grid ready \
-for the first line. The columns are, in order: Description, Action, Expense Account, Quantity, \
-Unit Price. For every line, press Tab to reach Description, type its value, and only then press \
-Tab again. Leave Action empty. Press Return after the Unit Price to finish the line.
-- Check the New Bill window before confirming it. Its values cannot be changed afterwards, and \
-only one bill can be started.
-- Keys work only while the bill is the only open window.
-- Posting opens a window titled Question. Confirm it with its OK button.
-- A star at the start of the main window's title means there are unsaved changes."""
-
-INSTRUCTIONS: str = f"""You enter carrier invoices as vendor bills in GnuCash, a desktop \
-accounting application, by calling tools that operate its screen.
-
-The work: close the tip of the day if it is open, create a new bill and fill in its window, \
-confirm it, type every invoice line into the grid, post the bill on the invoice date, and save.
-
-{GNUCASH_FACTS}
-
-Use the exact values from the invoice. If an action fails, look at the window before trying \
-again. If the bill cannot be entered correctly, give up and say why: stopping is better than a \
-wrong entry. Call finish once the bill is posted and saved."""
-
-REPAIR_INSTRUCTIONS: str = f"""You repair one step of a saved workflow that enters a vendor \
-bill in GnuCash, a desktop accounting application, by calling tools that operate its screen.
-
-The saved steps are repeated by a program. One of them no longer fits the screen, for example \
-because a control has another name or a window is open that was not there before. Do only that \
-step. The program did the steps before it, and does the steps after it.
-
-{GNUCASH_FACTS}
-
-Look at the window first if you do not know what a control is called now. Use the exact value \
-from the step. The step may have been done already, or may no longer be needed. Call finish as \
-soon as the step is done and the screen to reach is showing. If that is not possible, give up \
-and say why: stopping is better than a wrong entry."""
 
 
 @dataclass(frozen=True)
@@ -137,8 +97,8 @@ class ClaudePlanner:
         client: anthropic.Anthropic,
         model: str,
         task: str,
-        instructions: str = INSTRUCTIONS,
-        tool_definitions: Any = TOOL_DEFINITIONS,  # noqa: ANN401
+        instructions: str,
+        tool_definitions: Any,  # noqa: ANN401
     ) -> None:
         """Start a conversation about one task."""
         # Fail before the first call, and not after paying for it.
@@ -214,3 +174,22 @@ class ClaudePlanner:
                 time.sleep(wait)
                 self.rate_limit_seconds += wait
                 attempt += 1
+
+
+# Starts a new conversation about one task.
+StartPlanner = Callable[[str], Planner]
+
+
+def make_start_planner(
+    api_key: str, model: str, instructions: str, tool_definitions: Any  # noqa: ANN401
+) -> StartPlanner:
+    """Return the function that starts a conversation with the real model about a task."""
+    # Refuses a model without a price now, and not when a task is half done.
+    cost_of(model, Usage())
+    # Retries inside the client would hide how long a rate limit made us wait.
+    client: anthropic.Anthropic = anthropic.Anthropic(api_key=api_key, max_retries=0)
+
+    def start_planner(task: str) -> Planner:
+        return ClaudePlanner(client, model, task, instructions, tool_definitions)
+
+    return start_planner
