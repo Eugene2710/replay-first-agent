@@ -51,9 +51,15 @@ def is_bill_in_book(book_path: Path, invoice: Invoice) -> bool:
     return len(_find_matching_bills(_load_book(book_path), invoice)) > 0
 
 
-def count_bills(book_path: Path) -> int:
-    """Return how many bills the saved book holds, whatever their numbers are."""
-    return len(_find_all(_load_book(book_path), "GncInvoice"))
+def count_records(book_path: Path) -> dict[str, int]:
+    """Return how many bills, transactions and accounts the saved book holds."""
+    book: ElementTree.Element = _load_book(book_path)
+    tags: dict[str, str] = {
+        "bill": "GncInvoice",
+        "transaction": "transaction",
+        "account": "account",
+    }
+    return {kind: len(_find_all(book, tag)) for kind, tag in tags.items()}
 
 
 def _find_matching_bills(book: ElementTree.Element, invoice: Invoice) -> list[ElementTree.Element]:
@@ -97,6 +103,9 @@ def _find_line_problems(
 ) -> list[str]:
     """Compare the lines in any order, because the file need not keep the screen's order."""
     bill_guid: str = _text(bill, "invoice:guid")
+    entries: list[ElementTree.Element] = [
+        entry for entry in _find_all(book, "GncEntry") if _text(entry, "entry:bill") == bill_guid
+    ]
     # Counting, instead of checking that each line exists, also catches a line entered twice.
     saved: Counter[InvoiceLine] = Counter(
         # model_construct skips validation: a saved line may be wrong, and must be reported.
@@ -106,13 +115,19 @@ def _find_line_problems(
             quantity=_to_decimal(_text(entry, "entry:qty")),
             unit_price=_to_decimal(_text(entry, "entry:b-price")),
         )
-        for entry in _find_all(book, "GncEntry")
-        if _text(entry, "entry:bill") == bill_guid
+        for entry in entries
     )
     expected: Counter[InvoiceLine] = Counter(invoice.lines)
-    return [f"line missing: {_describe(line)}" for line in (expected - saved).elements()] + [
-        f"line not on the invoice: {_describe(line)}" for line in (saved - expected).elements()
-    ]
+    return (
+        [f"line missing: {_describe(line)}" for line in (expected - saved).elements()]
+        + [f"line not on the invoice: {_describe(line)}" for line in (saved - expected).elements()]
+        # The invoice has nothing for this column, so any text in it is a mistake.
+        + [
+            f"action is '{_text(entry, 'entry:action')}', expected none"
+            for entry in entries
+            if _text(entry, "entry:action")
+        ]
+    )
 
 
 def _find_posting_problems(

@@ -7,28 +7,20 @@ because it has no way to work out what to do instead.
 from pathlib import Path
 
 from replay_agent import desktop
+from replay_agent.entry_checks import EntryError, check_may_enter, find_entry_problems
 from replay_agent.invoice import Invoice
-from replay_agent.rules import find_dispute_reasons
-from replay_agent.verifier import (
-    PAYABLE_ACCOUNT,
-    count_bills,
-    find_bill_problems,
-    is_bill_in_book,
-)
+from replay_agent.verifier import PAYABLE_ACCOUNT, count_records
 
 MAIN_WINDOW: str = "- GnuCash"
 NEW_BILL_WINDOW: str = "New Bill"
 POST_WINDOW: str = "Question"
 
 
-class EntryError(Exception):
-    """The bill was refused before it was entered, or the saved bill is wrong."""
-
-
 def enter_invoice(invoice: Invoice, book_path: Path) -> None:
     """Enter, post, save and verify one bill in the book that is open in GnuCash."""
-    _check_may_enter(invoice, book_path)
-    bills_before: int = count_bills(book_path)
+    desktop.wait_for_window(MAIN_WINDOW)
+    check_may_enter(invoice, book_path, desktop.has_unsaved_changes())
+    records_before: dict[str, int] = count_records(book_path)
 
     _create_bill(invoice)
     _enter_lines(invoice)
@@ -38,27 +30,9 @@ def enter_invoice(invoice: Invoice, book_path: Path) -> None:
     desktop.click(MAIN_WINDOW, "push button", "Save")
     desktop.wait_until_saved()
 
-    problems: list[str] = find_bill_problems(book_path, invoice)
-    # Counting also shows a stray bill whose number and shipment are both wrong.
-    bills_added: int = count_bills(book_path) - bills_before
-    if bills_added != 1:
-        problems.append(f"{bills_added} bills were added instead of 1")
+    problems: list[str] = find_entry_problems(invoice, book_path, records_before)
     if problems:
         raise EntryError(f"{invoice.invoice_number} was saved wrongly: {'; '.join(problems)}")
-
-
-def _check_may_enter(invoice: Invoice, book_path: Path) -> None:
-    """Raise unless the price is right and the bill is not in the book yet."""
-    reasons: list[str] = find_dispute_reasons(invoice)
-    if reasons:
-        raise EntryError(f"{invoice.invoice_number} is disputed: {'; '.join(reasons)}")
-    # GnuCash accepts the same bill number twice without a warning.
-    if is_bill_in_book(book_path, invoice):
-        raise EntryError(f"{invoice.invoice_number} is already in the book")
-    # A bill left on the screen by a stopped run is not in the file, so the check above misses it.
-    desktop.wait_for_window(MAIN_WINDOW)
-    if desktop.has_unsaved_changes():
-        raise EntryError("GnuCash has unsaved changes, so a person must look at them first")
 
 
 def _create_bill(invoice: Invoice) -> None:

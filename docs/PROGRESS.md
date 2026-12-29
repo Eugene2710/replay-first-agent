@@ -1,6 +1,6 @@
 # Progress
 
-**Next step:** 5
+**Next step:** 6
 
 ## Done
 - [x] 0 By hand
@@ -8,7 +8,7 @@
 - [x] 2 Rules and verifier
 - [x] 3 Desktop adapter
 - [x] 4 Fixed script
-- [ ] 5 Agent loop
+- [x] 5 Agent loop
 - [ ] 6 Save steps
 - [ ] 7 Replay
 - [ ] 8 Repair
@@ -19,6 +19,14 @@
 
 ## Handoff notes
 Newest first, five lines at most per step: what changed, decisions and why, what is not tested, anything surprising.
+
+**Step 5, 28 December 2026**
+- `docker compose exec desktop python -m replay_agent.agent INV-203` enters a bill with Claude Haiku 5.5 and adds a record with every action to `runs/runs.jsonl` (not committed). It costs real money, about $0.004 and 50 seconds per run.
+- `planner.py` talks to the model, `safety.py` allows or blocks each action in code, `gnucash_screen.py` carries it out, `agent.py` is the loop. Limits: 60 model calls and $0.10 per run. `entry_checks.py` is shared with the fixed script.
+- The first real run gave up safely: Haiku skipped a grid column and had no key to go back. After adding shift+Tab and the column order to the instructions, 4 of 4 runs passed the verifier. After the review fixes below, 3 of 3 new runs passed too. All real runs together cost $0.036.
+- `tests/test_gnucash_screen.py` runs the full loop on the real screen with prepared actions, for free.
+- Not tested: a real rate limit, other invoices, changed screens. Only Haiku has a price, so another model needs one in `planner.py`. There is no time limit for a whole run, only for calls and cost. The agent cannot correct a grid cell or a confirmed New Bill window, so it must give up. A forgotten date in the New Bill window is caught only after saving, by the verifier.
+- A separate review found gaps, now fixed and tested: keys work only while the bill is the only open window, each box accepts only its own invoice value, one bill per run, an extra transaction or account in the book fails the run, and an unexpected error still leaves a record.
 
 **Step 4, 28 December 2026**
 - `enter_invoice` in `src/replay_agent/fixed_script.py` refuses disputed, repeated or half-entered bills, then enters, posts, saves and verifies. It passed 5 out of 5 from fresh books, about 5 seconds each.

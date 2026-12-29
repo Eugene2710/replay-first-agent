@@ -7,8 +7,14 @@ services:
     ports:
       # Only this computer can connect, because the viewer has no password.
       - "127.0.0.1:6080:6080"
+    environment:
+      # Only these two settings are taken from .env, and not the whole file.
+      AGENT_ANTHROPIC_API_KEY: ${AGENT_ANTHROPIC_API_KEY:-}
+      AGENT_MODEL: ${AGENT_MODEL:-}
     volumes:
       # Read-only, so nothing in the container can change the original test book.
       - ./samples:/project/samples:ro
       - ./tests:/project/tests:ro
       - ./src:/project/src:ro
+      # The only folder shared with the Mac that the container can write to.
+      - ./runs:/project/runs
