@@ -25,6 +25,12 @@ LARGEST_GAP_PIXELS: int = 20
 HIDDEN_BOX_OFFSET_PIXELS: int = 30
 
 
+# The controls worth describing in words. The others only hold or decorate them.
+DESCRIBED_ROLES: frozenset[str] = frozenset(
+    {"label", "push button", "radio button", "check box", "combo box", "menu", "status bar"}
+)
+
+
 class DesktopError(Exception):
     """The screen is not as expected, so the run must stop instead of guessing."""
 
@@ -144,23 +150,12 @@ def read_hidden_box(window_title: str, label: str) -> str:
 def wait_for_amount(window_title: str, label: str, expected: str) -> None:
     """Wait until the text just to the right of a label, such as 'Total:', is as expected."""
 
-    def read() -> list[str]:
-        elements: list[Element] = _visible_elements(window_title)
-        return [
-            # GnuCash puts invisible text direction marks around amounts.
-            value.control.name.strip("\u2066\u2069")
-            for label_element in elements
-            if _is_label(label_element, label)
-            for value in elements
-            if value.control.getRoleName() == "label" and _is_beside(label_element, value)
-        ]
-
     # The amount changes a moment after a line is entered, so keep reading until the deadline.
     deadline: float = time.monotonic() + TIMEOUT_SECONDS
     shown: list[str] = []
     while time.monotonic() < deadline:
         try:
-            shown = read()
+            shown = _amounts_beside(window_title, label)
         except GLib.GError:
             # A control can vanish while the window is being redrawn. Read again.
             pass
@@ -168,6 +163,67 @@ def wait_for_amount(window_title: str, label: str, expected: str) -> None:
             return
         time.sleep(POLL_SECONDS)
     raise DesktopError(f"'{label}' shows '{', '.join(shown)}', expected '{expected}'")
+
+
+def read_amount(window_title: str, label: str) -> str:
+    """Return the text just to the right of a label, such as 'Total:'."""
+
+    def search() -> list[str]:
+        return _amounts_beside(window_title, label)
+
+    return _wait_for_one(search, f"amount beside '{label}' in window '{window_title}'")
+
+
+def read_window_titles() -> list[str]:
+    """Return the title of every window on the screen, apart from pop-up lists."""
+
+    def read() -> list[str]:
+        return [window.name for window in _visible_windows() if not _is_popup_list(window)]
+
+    return _read_steadily(read)
+
+
+def read_status_bar(window_title: str) -> str:
+    """Return the text of the status bar as it is now."""
+
+    def read() -> str:
+        return " ".join(
+            element.control.name.strip()
+            for element in _visible_elements(window_title)
+            if element.control.getRoleName() == "status bar"
+        )
+
+    return _read_steadily(read)
+
+
+def describe_window(window_title: str) -> str:
+    """List the controls in a window as text, with the label that belongs to each box."""
+
+    def read() -> str:
+        return _describe_window(window_title)
+
+    return _read_steadily(read)
+
+
+def _describe_window(window_title: str) -> str:
+    """Do the work of describe_window once, without trying again."""
+    elements: list[Element] = _visible_elements(window_title)
+    lines: list[str] = []
+    for element in elements:
+        role: str = element.control.getRoleName()
+        name: str = element.control.name.strip("\u2066\u2069 ")
+        if role == "text":
+            labels: list[str] = [
+                other.control.name
+                for other in elements
+                if other.control.getRoleName() == "label" and _is_beside(other, element)
+            ]
+            label: str = f" beside '{labels[0]}'" if labels else ""
+            lines.append(f"box{label} contains '{_text_of(element.control)}'")
+        elif name and role in DESCRIBED_ROLES:
+            greyed: bool = not _has_state(element.control, pyatspi.STATE_SENSITIVE)
+            lines.append(f"{role} '{name}'{' (greyed out)' if greyed else ''}")
+    return "\n".join(lines)
 
 
 def wait_for_window(window_title: str) -> None:
@@ -181,7 +237,7 @@ def wait_for_window(window_title: str) -> None:
 
 def has_unsaved_changes() -> bool:
     """Tell whether GnuCash shows a star in front of the file name in its title."""
-    return any(window.name.startswith("*") for window in _visible_windows())
+    return any(title.startswith("*") for title in read_window_titles())
 
 
 def wait_until_saved() -> None:
@@ -235,6 +291,15 @@ def _wait_for_one[Found](search: Callable[[], list[Found]], description: str) ->
         if time.monotonic() > deadline:
             raise DesktopError(f"expected exactly 1 {description}, found {len(found)}")
         time.sleep(POLL_SECONDS)
+
+
+def _read_steadily[Value](read: Callable[[], Value]) -> Value:
+    """Read something from the screen, trying again if a control vanishes meanwhile."""
+
+    def search() -> list[Value]:
+        return [read()]
+
+    return _wait_for_one(search, "steady screen")
 
 
 def _wait_until(is_ready: Callable[[], bool], problem: str) -> None:
@@ -310,10 +375,26 @@ def _click_with_mouse(column: int, row: int) -> None:
 
 
 def _is_suggestion_list_open() -> bool:
-    """Tell whether a pop-up list is open. It is a separate window without a title."""
-    return any(
-        window.getRoleName() == "window" and window.name == "" for window in _visible_windows()
-    )
+    """Tell whether a pop-up list is open."""
+    return any(_is_popup_list(window) for window in _visible_windows())
+
+
+def _is_popup_list(window: AccessibleControl) -> bool:
+    """Tell a pop-up list, which has no title, from a message without one by its role."""
+    return bool(window.getRoleName() == "window" and window.name == "")
+
+
+def _amounts_beside(window_title: str, label: str) -> list[str]:
+    """Return the texts that start just to the right of a label."""
+    elements: list[Element] = _visible_elements(window_title)
+    return [
+        # GnuCash puts invisible text direction marks around amounts.
+        value.control.name.strip("\u2066\u2069")
+        for label_element in elements
+        if _is_label(label_element, label)
+        for value in elements
+        if value.control.getRoleName() == "label" and _is_beside(label_element, value)
+    ]
 
 
 def _is_label(element: Element, text: str) -> bool:

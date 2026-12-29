@@ -3,6 +3,5 @@
 import sys
 
 # A failed import inside the container must stay an error there, so this checks only the system.
-collect_ignore: list[str] = (
-    [] if sys.platform == "linux" else ["test_desktop.py", "test_fixed_script.py"]
-)
+DESKTOP_TESTS: list[str] = ["test_desktop.py", "test_fixed_script.py", "test_gnucash_screen.py"]
+collect_ignore: list[str] = [] if sys.platform == "linux" else DESKTOP_TESTS

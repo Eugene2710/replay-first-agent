@@ -1,0 +1,36 @@
+"""Keep one record for every run, so that the approaches can be compared later."""
+
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel
+
+
+class RunRecord(BaseModel):
+    """What one run did, how long it took and what it cost."""
+
+    approach: str
+    invoice_number: str
+    model: str
+    started_at: str
+    success: bool = False
+    stop_reason: str = ""
+    seconds: float = 0
+    rate_limit_seconds: float = 0
+    model_calls: int = 0
+    input_tokens: int = 0
+    cache_write_tokens: int = 0
+    cache_read_tokens: int = 0
+    output_tokens: int = 0
+    cost_dollars: Decimal = Decimal("0")
+    wrong_entries: int = 0
+    # Every action with its answer, to see afterwards why a run went wrong.
+    actions: list[dict[str, Any]] = []
+
+
+def append_record(log_path: Path, record: RunRecord) -> None:
+    """Add a run to the log as one line of JSON."""
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    with log_path.open("a", encoding="utf-8") as log_file:
+        log_file.write(record.model_dump_json() + "\n")

@@ -27,7 +27,7 @@ When a system has no API or file import, companies choose between scripts that b
 | Step store | Verified steps in SQLite, with placeholders such as `{invoice_number}` |
 | Desktop adapter | Finds and operates GnuCash controls through AT-SPI, the Linux accessibility interface |
 | Browser adapter | Operates the carrier website through Playwright |
-| Planner | Small interface around a language model. Claude first, Mistral later |
+| Planner | Small interface around a language model. Claude Haiku 5.5 first, Mistral later. `AGENT_MODEL` in `.env` names the model |
 | Safety check | Code that allows or blocks each action. Not a prompt |
 | Verifier | Reads the saved file. Never trusts the screen |
 
