@@ -1,6 +1,6 @@
 # Progress
 
-**Next step:** 7
+**Next step:** 8
 
 ## Done
 - [x] 0 By hand
@@ -10,7 +10,7 @@
 - [x] 4 Fixed script
 - [x] 5 Agent loop
 - [x] 6 Save steps
-- [ ] 7 Replay
+- [x] 7 Replay
 - [ ] 8 Repair
 - [ ] 9 Browser
 - [ ] 10 Experiment
@@ -19,6 +19,13 @@
 
 ## Handoff notes
 Newest first, five lines at most per step: what changed, decisions and why, what is not tested, anything surprising.
+
+**Step 7, 29 December 2026**
+- `docker compose exec desktop python -m replay_agent.replay INV-205` enters a bill from `runs/steps.db` with zero model calls. `replay.py` compares the window titles and the status bar exactly before and after each step, waits up to 10 seconds, and stops without trying again. `entry_run.py` holds the checks and measuring shared with the agent.
+- INV-205 is a new sample invoice. `tests/data/steps-from-inv-203.jsonl` holds the 30 steps of the real Haiku run, so the replay test needs no model and no `runs` folder.
+- Every replay passed the verifier, in about 30 seconds: 21 for the actions, of which 15 are the fixed 0.5 second pause, and 9 for reading the screen. The fixed script takes about 5, so the pause is the first thing to look at before step 10.
+- Surprise: one replay took 11 seconds longer than the others and still passed. The cause was not found, and it did not come back in 18 more replays.
+- Not tested: another vendor or account (the book has one of each), other line counts, and a control that GnuCash itself renamed. A moved or extra control is noticed only if a step needs it, or if titles or the status bar change.
 
 **Step 6, 29 December 2026**
 - After a verified run, `keep_steps` in `agent.py` saves its steps in `runs/steps.db` (not committed). `steps.py` makes the placeholders and fills them in, `step_store.py` is the database. One real Haiku run on INV-203 saved 30 steps for $0.0046.

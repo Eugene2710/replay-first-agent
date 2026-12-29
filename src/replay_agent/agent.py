@@ -6,39 +6,22 @@ Run inside the container: python -m replay_agent.agent INV-203
 import os
 import subprocess
 import sys
-import time
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any
 
 import anthropic
 
-from replay_agent.entry_checks import (
-    EntryError,
-    check_may_enter,
-    count_wrong_entries,
-    find_entry_problems,
-)
+from replay_agent.entry_run import FINISHED, Screen, run_entry
 from replay_agent.invoice import Invoice, load_invoices
 from replay_agent.planner import ClaudePlanner, Planner, ToolCall, ToolResult, Turn
 from replay_agent.run_log import RunRecord, append_record
-from replay_agent.safety import ScreenFacts, check_action
+from replay_agent.safety import check_action
 from replay_agent.step_store import save_steps
-from replay_agent.steps import ScreenState, Step, StepError, make_steps
+from replay_agent.steps import Step, StepError, make_steps
 from replay_agent.tools import ToolError
-from replay_agent.verifier import count_records
-
-
-class Screen(ScreenFacts, Protocol):
-    """The application being operated."""
-
-    def run(self, call: ToolCall) -> str:
-        """Do an action and return what the model should know. Raise ToolError if it fails."""
-
-    def read_state(self) -> ScreenState:
-        """Return what the screen shows now, so that a later replay can compare it."""
 
 
 @dataclass(frozen=True)
@@ -53,42 +36,21 @@ def run_agent(
     invoice: Invoice, book_path: Path, planner: Planner, screen: Screen, limits: Limits
 ) -> RunRecord:
     """Enter one bill and return the record of the run, whether it worked or not."""
-    records_before: dict[str, int] = count_records(book_path)
     record: RunRecord = RunRecord(
         approach="agent only",
         invoice_number=invoice.invoice_number,
         model=planner.model,
         started_at=datetime.now(UTC).isoformat(timespec="seconds"),
     )
-    try:
-        check_may_enter(invoice, book_path, screen.has_unsaved_changes())
-    except EntryError as error:
-        # A refused invoice is logged like any other run, and shows that no model was called.
-        record.stop_reason = f"refused: {error}"
-        return record
-    start: float = time.monotonic()
-    try:
-        record.stop_reason = _run_loop(invoice, planner, screen, limits, record)
-    except anthropic.APIError as error:
-        record.stop_reason = f"the model could not be reached: {type(error).__name__}"
-    except Exception as error:
-        # Whatever went wrong, the calls made so far were paid for and something may be saved.
-        record.stop_reason = f"stopped by an error: {type(error).__name__}: {error}"
-    record.seconds = time.monotonic() - start
-    record.rate_limit_seconds = planner.rate_limit_seconds
 
-    # Look at the file after every run. The model may say it is finished when it is not, and a
-    # run that stopped early may still have saved something wrong.
-    try:
-        problems: list[str] = find_entry_problems(invoice, book_path, records_before)
-        record.wrong_entries = count_wrong_entries(invoice, book_path, records_before)
-    except Exception as error:
-        problems = [f"the book could not be checked: {type(error).__name__}: {error}"]
-        # Always reported, because the number of wrong entries is then unknown.
-        record.stop_reason += f"; {problems[0]}"
-    record.success = record.stop_reason == "finished" and not problems
-    if problems and record.stop_reason == "finished":
-        record.stop_reason = f"the saved bill is wrong: {'; '.join(problems)}"
+    def enter() -> str:
+        try:
+            return _run_loop(invoice, planner, screen, limits, record)
+        except anthropic.APIError as error:
+            return f"the model could not be reached: {type(error).__name__}"
+
+    run_entry(record, invoice, book_path, screen, enter)
+    record.rate_limit_seconds = planner.rate_limit_seconds
     return record
 
 
@@ -126,7 +88,7 @@ def _run_loop(
             if call.name == "give_up" and not result.is_error:
                 return f"the model gave up: {call.input['reason']}"
             if call.name == "finish" and not result.is_error:
-                return "finished"
+                return FINISHED
 
 
 def _run_action(

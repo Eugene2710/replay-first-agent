@@ -16,7 +16,7 @@ from replay_agent.verifier import count_records, find_bill_problems
 
 pytestmark = pytest.mark.desktop
 
-ALLOWED_INVOICE, DISPUTED_INVOICE = load_invoices(Path("samples/invoices.json"))
+ALLOWED_INVOICE, DISPUTED_INVOICE = load_invoices(Path("samples/invoices.json"))[:2]
 BOOK_PATH: Path = Path.home() / "book" / "test-books.gnucash"
 
 
