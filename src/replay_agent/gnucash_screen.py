@@ -10,7 +10,8 @@ from replay_agent.planner import ToolCall
 from replay_agent.steps import ScreenState
 from replay_agent.tools import ToolError
 
-# A click can open or close a window. Give it a moment, so that the answer shows the result.
+# A click can open or close a window. Give it a moment, so that the model's answer shows the result.
+# A saved step needs no pause: the replay waits for the screen that the step should lead to.
 SETTLE_SECONDS: float = 0.5
 
 
@@ -24,12 +25,12 @@ class GnuCashScreen:
     def run(self, call: ToolCall) -> str:
         """Do one action. A screen that is not as expected becomes an answer for the model."""
         try:
-            return self._run(call.name, call.input)
+            return self._run(call.name, call.input, 0 if call.is_saved else SETTLE_SECONDS)
         except desktop.DesktopError as error:
             raise ToolError(str(error)) from error
 
-    def _run(self, name: str, arguments: dict[str, Any]) -> str:
-        """Pass an action on to the desktop adapter."""
+    def _run(self, name: str, arguments: dict[str, Any], pause: float) -> str:
+        """Pass an action on to the desktop adapter, and pause before describing the result."""
         window: str = arguments.get("window", "")
         if name == "look":
             return self._windows() + desktop.describe_window(window)
@@ -47,14 +48,14 @@ class GnuCashScreen:
             desktop.choose_suggestion(window, arguments["label"], arguments["text"])
         elif name == "press_key":
             desktop.press_key(arguments["key"])
-            time.sleep(SETTLE_SECONDS)
+            time.sleep(pause)
             return f"status bar: {desktop.read_status_bar(MAIN_WINDOW)}"
         elif name == "type_text":
             desktop.wait_for_status_bar(MAIN_WINDOW, arguments["column"])
             desktop.type_text(arguments["text"])
         else:
             raise ToolError(f"nothing is known about '{name}'")
-        time.sleep(SETTLE_SECONDS)
+        time.sleep(pause)
         return f"done\n{self._windows()}"
 
     def _windows(self) -> str:

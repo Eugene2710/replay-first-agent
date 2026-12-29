@@ -28,11 +28,12 @@ DEFAULT_WAIT_SECONDS: float = 10
 
 @dataclass(frozen=True)
 class ToolCall:
-    """One action the model asks for."""
+    """One action, chosen by the model or repeated from a saved step."""
 
     call_id: str
     name: str
     input: dict[str, Any]
+    is_saved: bool = False
 
 
 @dataclass(frozen=True)

@@ -6,6 +6,7 @@ import sys
 DESKTOP_TESTS: list[str] = [
     "test_browser.py",
     "test_desktop.py",
+    "test_experiment_screen.py",
     "test_fixed_script.py",
     "test_gnucash_screen.py",
     "test_repair_screen.py",

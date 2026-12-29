@@ -1,27 +1,22 @@
 """Enter one whole bill with fixed steps and no model: the "script only" approach.
 
 The order of the steps never changes. When the screen is not as expected the script stops,
-because it has no way to work out what to do instead.
+because it has no way to work out what to do instead. The checks before and after are not here:
+run_script in enter_bill.py does them, in the same way as for the other approaches.
 """
 
-from pathlib import Path
-
 from replay_agent import desktop
-from replay_agent.entry_checks import EntryError, check_may_enter, find_entry_problems
+from replay_agent.entry_checks import EntryError
 from replay_agent.invoice import Invoice
-from replay_agent.verifier import PAYABLE_ACCOUNT, count_records
+from replay_agent.verifier import PAYABLE_ACCOUNT
 
 MAIN_WINDOW: str = "- GnuCash"
 NEW_BILL_WINDOW: str = "New Bill"
 POST_WINDOW: str = "Question"
 
 
-def enter_invoice(invoice: Invoice, book_path: Path) -> None:
-    """Enter, post, save and verify one bill in the book that is open in GnuCash."""
-    desktop.wait_for_window(MAIN_WINDOW)
-    check_may_enter(invoice, book_path, desktop.has_unsaved_changes())
-    records_before: dict[str, int] = count_records(book_path)
-
+def operate_gnucash(invoice: Invoice) -> None:
+    """Enter, post and save one bill in the book that is open in GnuCash."""
     _create_bill(invoice)
     _enter_lines(invoice)
     # Posting is hard to undo, so this is the last chance to notice a mistyped line.
@@ -29,10 +24,6 @@ def enter_invoice(invoice: Invoice, book_path: Path) -> None:
     _post_bill(invoice)
     desktop.click(MAIN_WINDOW, "push button", "Save")
     desktop.wait_until_saved()
-
-    problems: list[str] = find_entry_problems(invoice, book_path, records_before)
-    if problems:
-        raise EntryError(f"{invoice.invoice_number} was saved wrongly: {'; '.join(problems)}")
 
 
 def _create_bill(invoice: Invoice) -> None:

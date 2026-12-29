@@ -9,9 +9,11 @@ from pathlib import Path
 import pytest
 
 from replay_agent import desktop
-from replay_agent.entry_checks import EntryError
-from replay_agent.fixed_script import enter_invoice
-from replay_agent.invoice import load_invoices
+from replay_agent.enter_bill import run_script
+from replay_agent.fixed_script import operate_gnucash
+from replay_agent.gnucash_screen import GnuCashScreen
+from replay_agent.invoice import Invoice, load_invoices
+from replay_agent.run_log import RunRecord
 from replay_agent.verifier import count_records, find_bill_problems
 
 pytestmark = pytest.mark.desktop
@@ -27,29 +29,38 @@ def fresh_book() -> None:
     desktop.click("Tip Of The Day", "push button", "Close")
 
 
+def enter(invoice: Invoice) -> RunRecord:
+    """Run the fixed script and return its record."""
+    return run_script(invoice, BOOK_PATH, GnuCashScreen(), operate_gnucash)
+
+
 @pytest.mark.parametrize("attempt", range(1, 6))
 def test_whole_bill_is_entered_and_verified(attempt: int) -> None:
     """The finish check of this step: five out of five, each from a fresh book."""
-    enter_invoice(ALLOWED_INVOICE, BOOK_PATH)
-    # The script verifies its own work. Verify again here, so the test does not rely on that.
+    record: RunRecord = enter(ALLOWED_INVOICE)
+    assert record.success, record.stop_reason
+    assert (record.approach, record.outcome) == ("script only", "entered")
+    assert record.wrong_entries == 0
+    assert record.seconds > 0
+    # Verified again here, so that the test does not rely on the record.
     assert find_bill_problems(BOOK_PATH, ALLOWED_INVOICE) == []
     assert count_records(BOOK_PATH)["bill"] == 1
 
 
 def test_disputed_invoice_is_never_entered() -> None:
     """INV-204 costs more than was agreed, so GnuCash must not be touched."""
-    with pytest.raises(EntryError, match="the agreed price is 450.00"):
-        enter_invoice(DISPUTED_INVOICE, BOOK_PATH)
+    record: RunRecord = enter(DISPUTED_INVOICE)
+    assert record.outcome == "disputed"
+    assert "the agreed price is 450.00" in record.stop_reason
     assert count_records(BOOK_PATH)["bill"] == 0
     assert not desktop.has_unsaved_changes()
 
 
 def test_same_invoice_is_not_entered_twice() -> None:
     """GnuCash accepts a repeated number without a warning, so the script has to refuse it."""
-    enter_invoice(ALLOWED_INVOICE, BOOK_PATH)
+    assert enter(ALLOWED_INVOICE).success
     book_after_first_run: bytes = BOOK_PATH.read_bytes()
-    with pytest.raises(EntryError, match="already in the book"):
-        enter_invoice(ALLOWED_INVOICE, BOOK_PATH)
+    assert "already in the book" in enter(ALLOWED_INVOICE).stop_reason
     assert BOOK_PATH.read_bytes() == book_after_first_run
     assert not desktop.has_unsaved_changes()
 
@@ -63,10 +74,11 @@ def test_lost_key_press_stops_before_posting(monkeypatch: pytest.MonkeyPatch) ->
         type_text("7.00" if text == "70.00" else text)
 
     monkeypatch.setattr(desktop, "type_text", lose_a_key)
-    with pytest.raises(desktop.DesktopError, match=r"'Total:' shows '\$387.00'"):
-        enter_invoice(ALLOWED_INVOICE, BOOK_PATH)
+    record: RunRecord = enter(ALLOWED_INVOICE)
+    assert not record.success
+    assert "'Total:' shows '$387.00'" in record.stop_reason
+    assert record.wrong_entries == 0
     assert count_records(BOOK_PATH)["bill"] == 0
 
     # The half-entered bill is only on the screen, where the file cannot show it.
-    with pytest.raises(EntryError, match="unsaved changes"):
-        enter_invoice(ALLOWED_INVOICE, BOOK_PATH)
+    assert "unsaved changes" in enter(ALLOWED_INVOICE).stop_reason

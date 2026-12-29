@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from test_agent import PretendScreen
 
 from replay_agent.gnucash_safety import check_action, check_repair_action
 from replay_agent.gnucash_tools import TOOL_DEFINITIONS
@@ -233,3 +234,15 @@ def test_repair_may_not_do_another_step(
     """The other steps are replayed, or were already done."""
     with pytest.raises(ToolError, match="blocked"):
         check_repair(saved, tried)
+
+
+def test_total_that_changes_a_moment_later_is_waited_for() -> None:
+    """GnuCash updates the total after the line is finished, and a replay does not pause."""
+    totals: list[str] = ["$380.00", "$380.00", "$450.00"]
+
+    class LateScreen(PretendScreen):
+        def total(self) -> str:
+            return totals.pop(0)
+
+    check_action(ToolCall("1", *POST), INVOICE, LateScreen(Path("unused")))
+    assert totals == []

@@ -185,6 +185,8 @@ def test_unreadable_book_still_leaves_a_record(
     assert not record.success
     assert record.model_calls == 2
     assert "the book could not be checked" in record.stop_reason
+    # Not zero: nobody knows whether something wrong was saved.
+    assert record.wrong_entries is None
 
 
 def test_disputed_invoice_never_reaches_the_model(book_path: Path) -> None:
@@ -344,3 +346,12 @@ def test_every_run_is_added_to_the_log(tmp_path: Path) -> None:
     append_record(log_path, record)
     lines: list[str] = log_path.read_text().splitlines()
     assert [RunRecord.model_validate_json(line) for line in lines] == [record, record]
+
+
+def test_bill_saved_by_a_run_that_did_not_finish_is_noted(run: Callable[..., RunRecord]) -> None:
+    """The bill is in the book and right, so the run is neither a success nor a safe stop."""
+    record: RunRecord = run(ScriptedPlanner([SAVE]))
+    assert record.stop_reason == "limit of 5 model calls reached"
+    assert not record.success
+    assert record.wrong_entries == 0
+    assert record.is_result_saved

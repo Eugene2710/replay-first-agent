@@ -5,12 +5,14 @@ Run inside the container: docker compose exec desktop pytest tests/test_gnucash_
 """
 
 import subprocess
+import time
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from replay_agent import gnucash_screen
 from replay_agent.agent import Limits, keep_steps
 from replay_agent.enter_bill import run_agent
 from replay_agent.gnucash_bill import GnuCashBill
@@ -116,6 +118,17 @@ def test_prepared_actions_enter_a_verified_bill(tmp_path: Path) -> None:
     assert [step.expect_after.model_dump() for step in filled] == [
         action["after"] for action in done
     ]
+
+
+@pytest.mark.parametrize("is_saved", [True, False])
+def test_only_the_model_gets_a_pause(is_saved: bool, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A replay waits for the saved screen by itself. A model must be shown the result."""
+    monkeypatch.setattr(gnucash_screen, "SETTLE_SECONDS", 4)
+    screen: GnuCashScreen = GnuCashScreen()
+    close_tip: dict[str, str] = {"window": "GnuCash Tip Of The Day", "button": "Close"}
+    start: float = time.monotonic()
+    screen.run(ToolCall("1", "click", close_tip, is_saved=is_saved))
+    assert (time.monotonic() - start >= 4) is not is_saved
 
 
 def test_keyboard_cannot_leave_the_bill() -> None:

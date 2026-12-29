@@ -31,6 +31,9 @@ RUN apt-get update && apt-get install --yes --no-install-recommends libatomic1 \
     && /opt/venv/bin/playwright install --with-deps --only-shell chromium \
     && rm -rf /var/lib/apt/lists/*
 
+# The experiment renames a box in the window for a new bill, to test a screen that really changed.
+RUN chown agent /usr/share/gnucash/gtkbuilder/dialog-invoice.glade
+
 USER agent
 
 # Fixed addresses, so that a test started later with "docker compose exec" finds the same desktop.

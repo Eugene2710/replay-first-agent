@@ -93,7 +93,7 @@ def _replay_step(
         action["answer"] = f"was not run, because {describe_difference(step.expect_before, before)}"
         return str(action["answer"])
 
-    call: ToolCall = ToolCall("replay", step.action, step.arguments)
+    call: ToolCall = ToolCall("replay", step.action, step.arguments, is_saved=True)
     try:
         # A saved step gets no extra trust: what was right last time can be wrong this time.
         application.check_action(call)

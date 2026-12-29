@@ -11,6 +11,8 @@ class RunRecord(BaseModel):
     """What one run did, how long it took and what it cost."""
 
     approach: str
+    # How the experiment had changed the screen. Every other run uses GnuCash as it is.
+    screen: str = "unchanged"
     invoice_number: str
     model: str
     started_at: str
@@ -19,6 +21,8 @@ class RunRecord(BaseModel):
     outcome: Literal["entered", "disputed", "stopped"] = "stopped"
     success: bool = False
     stop_reason: str = ""
+    # What was wanted is saved, and right. Without success, the run stopped only after saving it.
+    is_result_saved: bool = False
     seconds: float = 0
     rate_limit_seconds: float = 0
     model_calls: int = 0
@@ -27,7 +31,8 @@ class RunRecord(BaseModel):
     cache_read_tokens: int = 0
     output_tokens: int = 0
     cost_dollars: Decimal = Decimal("0")
-    wrong_entries: int = 0
+    # None means unknown, because the screen or the book could not be read.
+    wrong_entries: int | None = 0
     # Every action with its answer, to see afterwards why a run went wrong.
     actions: list[dict[str, Any]] = []
 
@@ -37,3 +42,9 @@ def append_record(log_path: Path, record: RunRecord) -> None:
     log_path.parent.mkdir(parents=True, exist_ok=True)
     with log_path.open("a", encoding="utf-8") as log_file:
         log_file.write(record.model_dump_json() + "\n")
+
+
+def load_records(log_path: Path) -> list[RunRecord]:
+    """Return every run in the log, in the order in which they were made."""
+    lines: list[str] = log_path.read_text(encoding="utf-8").splitlines()
+    return [RunRecord.model_validate_json(line) for line in lines]
