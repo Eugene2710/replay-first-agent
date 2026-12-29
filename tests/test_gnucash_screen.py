@@ -7,15 +7,18 @@ Run inside the container: docker compose exec desktop pytest tests/test_gnucash_
 import subprocess
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from replay_agent.agent import Limits, run_agent
+from replay_agent.agent import Limits, keep_steps, run_agent
 from replay_agent.gnucash_screen import GnuCashScreen
 from replay_agent.invoice import Invoice, load_invoices
 from replay_agent.planner import ToolCall, ToolResult, Turn, Usage
 from replay_agent.run_log import RunRecord
 from replay_agent.safety import check_action
+from replay_agent.step_store import load_steps
+from replay_agent.steps import Step, fill_step
 from replay_agent.tools import ToolError
 
 pytestmark = pytest.mark.desktop
@@ -49,8 +52,8 @@ def fresh_book() -> None:
     subprocess.run(["open-fresh-book"], check=True)
 
 
-def test_prepared_actions_enter_a_verified_bill() -> None:
-    """Every tool a model needs for a whole bill works on the real screen."""
+def test_prepared_actions_enter_a_verified_bill(tmp_path: Path) -> None:
+    """Every tool a model needs works on the real screen, and the run can be saved as steps."""
     new_bill: str = "New Bill"
     actions: list[tuple[str, dict[str, str]]] = [
         ("click", {"window": "GnuCash Tip Of The Day", "button": "Close"}),
@@ -95,6 +98,21 @@ def test_prepared_actions_enter_a_verified_bill() -> None:
     # What a model would see, so that it can match boxes with their labels.
     assert "box beside 'Billing ID' contains ''" in planner.answers[2]
     assert "status bar: Enter the Entry Description" in planner.answers
+
+    store_path: Path = tmp_path / "steps.db"
+    message: str = keep_steps(INVOICE, record, store_path)
+    steps: list[Step] = load_steps(store_path, len(INVOICE.lines))
+    assert steps, message
+    done: list[dict[str, Any]] = [
+        action for action in record.actions if action["tool"] not in ("look", "finish")
+    ]
+    filled: list[Step] = [fill_step(step, INVOICE) for step in steps]
+    assert [(step.action, step.arguments) for step in filled] == [
+        (action["tool"], action["input"]) for action in done
+    ]
+    assert [step.expect_after.model_dump() for step in filled] == [
+        action["after"] for action in done
+    ]
 
 
 def test_keyboard_cannot_leave_the_bill() -> None:
