@@ -6,6 +6,7 @@ __pycache__/
 .ruff_cache/
 *.sqlite3
 runs/
+results/
 # Files GnuCash writes beside a book
 *.LCK
 *.gnucash.*
