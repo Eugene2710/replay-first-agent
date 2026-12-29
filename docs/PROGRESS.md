@@ -1,6 +1,6 @@
 # Progress
 
-**Next step:** 9
+**Next step:** 10
 
 ## Done
 - [x] 0 By hand
@@ -12,13 +12,20 @@
 - [x] 6 Save steps
 - [x] 7 Replay
 - [x] 8 Repair
-- [ ] 9 Browser
+- [x] 9 Browser
 - [ ] 10 Experiment
 - [ ] 11 Write-up
 - [ ] 12 Mistral (optional)
 
 ## Handoff notes
 Newest first, five lines at most per step: what changed, decisions and why, what is not tested, anything surprising.
+
+**Step 9, 29 December 2026**
+- `docker compose exec desktop python -m replay_agent.workflow INV-205` goes from the website to the saved bill in about 30 seconds with no model. `--learn` lets the model find its way on the website once, `--repair` works as in step 8, and `--renamed-button` really changes the website. Entering a bill without the website is now `python -m replay_agent.enter_bill agent|replay`, and replaces the commands in the notes below.
+- The engine sees only the `Application` interface (`application.py`), and `tests/test_engine.py` fails if GnuCash or website code gets into it. The step store has a name per application, so steps saved before step 9 are not found.
+- Decisions: a dispute is only noted in the run log (`outcome`). A website button may have any new name, so its effect is limited instead: only GET requests to three addresses get out, and scripts are off. The model never reads amounts. `invoice_page.py` reads what is visible, exactly or not at all.
+- Two paid runs, $0.0006 together: learning took 5 calls, and repairing the renamed button took 3. The next run made none.
+- Not tested: a redirect to another website, text hidden by colour or position, an invoice with other than two lines, Intel computers, and a repair in GnuCash during the whole workflow.
 
 **Step 8, 29 December 2026**
 - `docker compose exec desktop python -m replay_agent.replay INV-205 --repair` sends only a step that does not fit to the model (`repair.py`), within 10 calls and $0.02 per run. Without `--repair` nothing changed. With one saved box name changed, 4 of 4 real Haiku runs repaired it in 3 calls, about $0.0006 each, and the next replay made none.
