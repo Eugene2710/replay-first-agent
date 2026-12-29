@@ -1,0 +1,5 @@
+[
+  {"shipment_number": "SHP-1001", "agreed_price": "450.00", "account": "Expenses:Freight"},
+  {"shipment_number": "SHP-1002", "agreed_price": "450.00", "account": "Expenses:Freight"},
+  {"shipment_number": "SHP-1003", "agreed_price": "667.75", "account": "Expenses:Freight"}
+]

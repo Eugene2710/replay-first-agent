@@ -49,3 +49,24 @@ class Invoice(BaseModel):
 def load_invoices(invoices_path: Path) -> list[Invoice]:
     """Read every invoice in a JSON file, stopping with an error if any is incomplete."""
     return TypeAdapter(list[Invoice]).validate_json(invoices_path.read_bytes())
+
+
+class AgreedPrice(BaseModel):
+    """What we know about a shipment from our own records. A carrier never sees this."""
+
+    model_config = ConfigDict(frozen=True, str_strip_whitespace=True, str_min_length=1)
+
+    shipment_number: str
+    agreed_price: ExactDecimal
+    account: str
+
+
+def load_agreed_prices(prices_path: Path) -> dict[str, AgreedPrice]:
+    """Read our own records, by shipment number."""
+    records: list[AgreedPrice] = TypeAdapter(list[AgreedPrice]).validate_json(
+        prices_path.read_bytes()
+    )
+    by_shipment: dict[str, AgreedPrice] = {record.shipment_number: record for record in records}
+    if len(by_shipment) != len(records):
+        raise ValueError(f"a shipment in {prices_path} has more than one agreed price")
+    return by_shipment

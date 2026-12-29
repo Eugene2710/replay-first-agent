@@ -23,6 +23,14 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/venv
 RUN uv venv --python /usr/bin/python3 --system-site-packages /opt/venv \
     && uv sync --locked --no-install-project
 
+# Only the Chromium without a window: a visible browser could take the keyboard from GnuCash.
+# In a shared folder, because this runs as root and the browser is started by another user.
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/browsers
+# Its installer needs libatomic1, and stops without it on ARM.
+RUN apt-get update && apt-get install --yes --no-install-recommends libatomic1 \
+    && /opt/venv/bin/playwright install --with-deps --only-shell chromium \
+    && rm -rf /var/lib/apt/lists/*
+
 USER agent
 
 # Fixed addresses, so that a test started later with "docker compose exec" finds the same desktop.
