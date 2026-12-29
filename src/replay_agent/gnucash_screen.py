@@ -7,6 +7,7 @@ from typing import Any
 from replay_agent import desktop
 from replay_agent.planner import ToolCall
 from replay_agent.safety import MAIN_WINDOW, POST_WINDOW
+from replay_agent.steps import ScreenState
 from replay_agent.tools import ToolError
 
 # A click can open or close a window. Give it a moment, so that the answer shows the result.
@@ -59,6 +60,13 @@ class GnuCashScreen:
     def _windows(self) -> str:
         """Return the titles of the open windows, the simplest sign of what just happened."""
         return f"open windows: {self.open_windows()}\n"
+
+    def read_state(self) -> ScreenState:
+        """Return the window titles and the status bar, for a later replay to compare."""
+        return ScreenState(
+            windows=self.open_windows(),
+            status_bar=self._ask(desktop.read_status_bar, MAIN_WINDOW),
+        )
 
     def total(self) -> str:
         """Return the total shown on the bill."""

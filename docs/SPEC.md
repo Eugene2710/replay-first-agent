@@ -31,15 +31,14 @@ When a system has no API or file import, companies choose between scripts that b
 | Safety check | Code that allows or blocks each action. Not a prompt |
 | Verifier | Reads the saved file. Never trusts the screen |
 
-Saved step (a starting point, change it if a test shows a better shape):
+Saved step, as built in step 6. Step 8 adds an `intent`:
 
 ```json
 {
-  "intent": "enter the shipment number",
-  "action": "type",
-  "value": "{shipment_number}",
-  "find_by": {"role": "text", "beside_label": "Billing ID"},
-  "expect_after": {"box_contains": "{shipment_number}"}
+  "action": "fill_box",
+  "arguments": {"window": "New Bill", "label": "Billing ID", "text": "{shipment_number}"},
+  "expect_before": {"windows": ["*test-books.gnucash - Accounts - GnuCash", "New Bill - {invoice_number}"], "status_bar": ""},
+  "expect_after": {"windows": ["*test-books.gnucash - Accounts - GnuCash", "New Bill - {invoice_number}"], "status_bar": ""}
 }
 ```
 
@@ -74,6 +73,10 @@ Tested on 26 December 2026 with GnuCash 5.5 on Ubuntu 24.04, on a virtual screen
 | Expense Account | `Enter the income/expense account for the Entry, or choose one from the list` |
 | Quantity | `Enter the Quantity of units for this Entry` |
 | Unit Price | `Enter the unit-Price for this Entry` |
+
+- After a value is typed, the status bar shows that value instead of the column text.
+- Return or Tab after the Unit Price finishes the line. The status bar then shows the bill's date in words, such as `Saturday 05 December 2026`.
+- When a description repeats an earlier line, GnuCash fills in the rest of the line by itself, and the status bar shows values such as `1.00`.
 
 **Pop-ups seen**
 - "Tip of the Day" on opening. Its button is `Close`.

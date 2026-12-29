@@ -1,6 +1,6 @@
 # Progress
 
-**Next step:** 6
+**Next step:** 7
 
 ## Done
 - [x] 0 By hand
@@ -9,7 +9,7 @@
 - [x] 3 Desktop adapter
 - [x] 4 Fixed script
 - [x] 5 Agent loop
-- [ ] 6 Save steps
+- [x] 6 Save steps
 - [ ] 7 Replay
 - [ ] 8 Repair
 - [ ] 9 Browser
@@ -19,6 +19,13 @@
 
 ## Handoff notes
 Newest first, five lines at most per step: what changed, decisions and why, what is not tested, anything surprising.
+
+**Step 6, 29 December 2026**
+- After a verified run, `keep_steps` in `agent.py` saves its steps in `runs/steps.db` (not committed). `steps.py` makes the placeholders and fills them in, `step_store.py` is the database. One real Haiku run on INV-203 saved 30 steps for $0.0046.
+- Beyond the brief: nothing is saved either if a field was never filled in, because GnuCash's default may be wrong for the next invoice. Newer steps replace older ones only for the same number of lines.
+- Surprise: the status bar repeats each typed value, so it is matched against a strict list: known column texts, the date in words, or the value just typed.
+- For step 7: the first step closes "Tip of the Day", so a replay needs that pop-up. Two lines with the same description make GnuCash fill in the rest by itself, which the saved screens will not match.
+- Not tested: replaying any step, a real run with other invoices or line counts, and a real run in which an action failed. Reading the screen adds about 0.1 seconds per action to the "agent only" time.
 
 **Step 5, 28 December 2026**
 - `docker compose exec desktop python -m replay_agent.agent INV-203` enters a bill with Claude Haiku 5.5 and adds a record with every action to `runs/runs.jsonl` (not committed). It costs real money, about $0.004 and 50 seconds per run.

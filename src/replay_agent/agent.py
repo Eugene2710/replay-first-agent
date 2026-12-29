@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 import anthropic
 
@@ -25,6 +25,8 @@ from replay_agent.invoice import Invoice, load_invoices
 from replay_agent.planner import ClaudePlanner, Planner, ToolCall, ToolResult, Turn
 from replay_agent.run_log import RunRecord, append_record
 from replay_agent.safety import ScreenFacts, check_action
+from replay_agent.step_store import save_steps
+from replay_agent.steps import ScreenState, Step, StepError, make_steps
 from replay_agent.tools import ToolError
 from replay_agent.verifier import count_records
 
@@ -34,6 +36,9 @@ class Screen(ScreenFacts, Protocol):
 
     def run(self, call: ToolCall) -> str:
         """Do an action and return what the model should know. Raise ToolError if it fails."""
+
+    def read_state(self) -> ScreenState:
+        """Return what the screen shows now, so that a later replay can compare it."""
 
 
 @dataclass(frozen=True)
@@ -92,6 +97,7 @@ def _run_loop(
 ) -> str:
     """Ask for actions and run them until something says stop. Return the reason."""
     results: list[ToolResult] = []
+    state: dict[str, Any] | None = _read_state(screen)
     while True:
         # Checked before each call, so a run can go over the cost limit by one call at most.
         if record.model_calls >= limits.model_calls:
@@ -108,9 +114,14 @@ def _run_loop(
         for call in turn.calls:
             result: ToolResult = _run_action(call, invoice, screen, results)
             results.append(result)
+            before: dict[str, Any] | None = state
+            # Looking changes nothing, and reading the screen again takes about 0.1 seconds.
+            if call.name != "look":
+                state = _read_state(screen)
             record.actions.append(
                 {"tool": call.name, "input": call.input}
                 | {"answer": result.text, "is_error": result.is_error}
+                | {"before": before, "after": state}
             )
             if call.name == "give_up" and not result.is_error:
                 return f"the model gave up: {call.input['reason']}"
@@ -134,6 +145,16 @@ def _run_action(
         return ToolResult(call.call_id, str(error), True)
 
 
+def _read_state(screen: Screen) -> dict[str, Any] | None:
+    """Return what the screen shows, or None if it cannot be read."""
+    # Not an error for the model: the action worked, and it would do the same action again.
+    # A run with a missing screen is not saved as steps.
+    try:
+        return screen.read_state().model_dump()
+    except ToolError:
+        return None
+
+
 def _add_to_record(record: RunRecord, turn: Turn) -> None:
     """Add the tokens and the cost of one model call."""
     record.model_calls += 1
@@ -142,6 +163,17 @@ def _add_to_record(record: RunRecord, turn: Turn) -> None:
     record.cache_read_tokens += turn.usage.cache_read_tokens
     record.output_tokens += turn.usage.output_tokens
     record.cost_dollars += turn.cost
+
+
+def keep_steps(invoice: Invoice, record: RunRecord, store_path: Path) -> str:
+    """Save the steps of a verified run, and say in words what was saved."""
+    try:
+        # Complete before the store is opened, so a run that does not fit leaves it untouched.
+        steps: list[Step] = make_steps(invoice, record)
+    except StepError as error:
+        return f"no steps saved: {error}"
+    save_steps(store_path, len(invoice.lines), steps)
+    return f"{len(steps)} steps saved for invoices with {len(invoice.lines)} lines"
 
 
 def describe_task(invoice: Invoice) -> str:
@@ -172,6 +204,7 @@ def main(invoice_number: str) -> int:
     record: RunRecord = run_agent(invoice, book_path, planner, screen, Limits())
     append_record(Path("runs/runs.jsonl"), record)
     print(record.model_dump_json(indent=2, exclude={"actions"}))
+    print(keep_steps(invoice, record, Path("runs/steps.db")))
     return 0 if record.success else 1
 
 

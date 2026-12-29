@@ -7,10 +7,11 @@ from pathlib import Path
 
 import pytest
 
-from replay_agent.agent import Limits, run_agent
+from replay_agent.agent import Limits, keep_steps, run_agent
 from replay_agent.invoice import Invoice, load_invoices
 from replay_agent.planner import ToolCall, ToolResult, Turn, Usage
 from replay_agent.run_log import RunRecord, append_record
+from replay_agent.steps import ScreenState
 from replay_agent.tools import ToolError
 
 PROJECT_PATH: Path = Path(__file__).parent.parent
@@ -62,6 +63,10 @@ class PretendScreen:
         if call.input.get("button") == "Save":
             shutil.copyfile(self.saved_book, self.book_path)
         return "done"
+
+    def read_state(self) -> ScreenState:
+        """Return a screen whose status bar tells how many actions ran before."""
+        return ScreenState(windows=self.open_windows(), status_bar=str(len(self.ran)))
 
     def open_windows(self) -> list[str]:
         """Return the titles of the open windows."""
@@ -259,6 +264,57 @@ def test_turn_without_an_action_stops_the_run(run: Callable[..., RunRecord]) -> 
     record: RunRecord = run(ScriptedPlanner([]))
     assert record.model_calls == 1
     assert record.stop_reason == "the model stopped without an action (tool_use)"
+
+
+def test_record_holds_the_screen_before_and_after_each_action(
+    run: Callable[..., RunRecord],
+) -> None:
+    """Replaying needs to know what the screen should show at both moments."""
+    record: RunRecord = run(ScriptedPlanner([FILL_NUMBER, SAVE], [FINISH]))
+    seen: list[tuple[str, str]] = [
+        (action["before"]["status_bar"], action["after"]["status_bar"]) for action in record.actions
+    ]
+    assert seen == [("0", "1"), ("1", "2"), ("2", "2")]
+
+
+def test_unreadable_screen_does_not_fail_an_action_that_worked(
+    run: Callable[..., RunRecord], book_path: Path
+) -> None:
+    """Told that it failed, the model would do the action a second time."""
+
+    class UnreadableScreen(PretendScreen):
+        def read_state(self) -> ScreenState:
+            raise ToolError("expected exactly 1 steady screen, found 0")
+
+    record: RunRecord = run(ScriptedPlanner([SAVE], [FINISH]), UnreadableScreen(book_path))
+    assert record.success
+    assert record.actions[0]["after"] is None
+
+
+def test_failed_unverified_and_refused_runs_save_nothing(
+    run: Callable[..., RunRecord], book_path: Path, tmp_path: Path
+) -> None:
+    """Steps from a run that was not verified could repeat its mistake for ever."""
+    store_path: Path = tmp_path / "steps.db"
+    failed: RunRecord = run(ScriptedPlanner([ToolCall("1", "give_up", {"reason": "no vendor"})]))
+    unverified: RunRecord = run(ScriptedPlanner([FILL_NUMBER], [FINISH]))
+    refused: RunRecord = run_agent(
+        DISPUTED_INVOICE, book_path, ScriptedPlanner([FINISH]), PretendScreen(book_path), LIMITS
+    )
+    for record in (failed, unverified, refused):
+        message: str = keep_steps(ALLOWED_INVOICE, record, store_path)
+        assert message == "no steps saved: the run was not verified"
+        assert not store_path.exists()
+
+
+def test_verified_run_with_an_unknown_screen_saves_nothing(
+    run: Callable[..., RunRecord], tmp_path: Path
+) -> None:
+    """The bill is right, but the run did not fill in every field, so it cannot be repeated."""
+    record: RunRecord = run(ScriptedPlanner([SAVE], [FINISH]))
+    assert record.success
+    assert keep_steps(ALLOWED_INVOICE, record, tmp_path / "steps.db").startswith("no steps saved")
+    assert not (tmp_path / "steps.db").exists()
 
 
 def test_every_run_is_added_to_the_log(tmp_path: Path) -> None:
