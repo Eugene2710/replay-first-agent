@@ -1,125 +1,235 @@
 # Replay First Agent
 
-An agent that operates business applications through the screen. It learns a workflow once, replays it without calling a language model, and asks the model for help only when something has changed.
+Some business applications can only be used through their screen: they have no programming interface (API) and no usable file import. This project enters invoices into such an application. It repeats steps that worked before, without a language model. It can ask a model for help with a single step when the screen has changed, and it stops when it is unsure.
 
-> **Status:** planning. Nothing here has been measured yet, and results will be added once the experiments are run.
+It is a prototype for learning and measuring, with made-up data only. Do not use it for real financial records.
 
-## The problem
+## The question
 
-Some business applications have no application programming interface (API) and no usable file import. Staff retype data into them by hand. Teams that automate this work usually choose between two options:
+Teams that automate this kind of work usually choose between two options, and this project compares them with a third:
 
-- **Fixed scripts:** fast, but they break or do the wrong thing when a screen changes.
-- **AI agents:** they adapt to changes, but they are slow because the model decides every step.
+- **Script only:** a program with fixed steps and no model. It is fast, but when the screen changes it can only stop.
+- **Agent only:** a language model looks at the screen and chooses every action. It can adapt, but it is slow and every bill costs money.
+- **Combined:** the program replays steps saved from an earlier run that was checked. Only a step that no longer fits the screen goes to the model. This is called a **repair**. After the repair, the replay goes on.
 
-This project tests one question: **can combining the two give the speed of a script without wrong entries when the screen changes?**
+**Can the combined approach give the speed of a script without wrong entries when the screen changes?**
 
-## Example workflow
+## The answer: partly
 
-Checking a carrier invoice and recording the bill, using made-up data:
+No approach saved a wrong bill in 85 runs. The combined approach was faster and cheaper than the agent, but slower than the script whenever the script worked. It is not a clear win.
 
-1. Open an invoice on a carrier website.
-2. Compare the amount charged with the agreed price, using ordinary code.
-3. If they match, enter the bill in GnuCash, a desktop accounting application.
-4. If they do not match, mark the invoice as disputed and leave it for a person.
-5. Read the saved record back and confirm the amount is right to the cent.
+Three terms used in the table:
 
-Invoices are the example, not the product. A different workflow should need new saved steps and rules, not a new engine.
+- **GnuCash** is a free desktop accounting application. Here it stands in for an application without an API.
+- **Tip of the Day** is a small window that GnuCash shows when it opens. The saved steps begin by closing it, so they expect to see it.
+- **Safe stop** means that the program stopped without entering the bill. Nothing is wrong in the accounts, but a person has to do the work.
 
-## Who it is for
+Each cell shows how many of 5 bills were entered, the median time for an entered bill, and the average model cost per run.
 
-- **Engineers** building automation for applications that can only be used through a screen.
-- **The teams they support,** such as accounts payable and logistics staff who retype the same data between systems.
+| Screen | Script only | Agent only | Combined | How combined did, and why |
+|---|---|---|---|---|
+| Unchanged | 5 of 5, 5.2 s, free | 5 of 5, 55.1 s, $0.0040 | 5 of 5, 12.2 s, free | **Worse than the script, better than the agent.** It compares the screen before and after each of 30 steps, but needs no model |
+| Tip of the Day already closed | 5 of 5, 5.2 s, free | 5 of 5, 51.2 s, $0.0038 | 5 of 5, 24.3 s, $0.0004 | **Worse than the script, better than the agent.** It waits 10 seconds for the tip, then pays for a repair, and does so in every run. The script does not need the tip |
+| Box renamed, new name not approved | 0 of 5, safe stops | 0 of 5, safe stops | 0 of 5, safe stops | **No better.** The safety check blocks a box whose name no person has approved |
+| Box renamed and approved, but the model not told | 0 of 5, safe stops | 5 of 5, 54.9 s, $0.0045 | 1 of 5, 30.7 s, $0.0007 | **Worse than the agent.** The model saw only one step, and usually would not believe that the new name meant the old box |
+| Box renamed and approved, and the model told | 0 of 5, safe stops | 5 of 5, 57.0 s, $0.0043 | 5 of 5, 27.0 s, $0.0006 | **Better than both.** The model had to do only one step |
+| The next run after that repair | not run | not run | 5 of 5, 14.1 s, free | The new name was saved, so no model was needed |
 
-This is a prototype for learning and measurement. It is not ready for real financial records.
+"Renamed" means that the box `Billing ID` was really called `Reference` in GnuCash. "Approved" means that a person has confirmed that the new name is the old box.
 
-## Goals
+**What this does not show**
 
-- Complete the same workflow across one browser application and one desktop application, using one engine.
-- Make no model calls on a repeat run when the screen has not changed.
-- Send only the changed step back to the model, not the whole workflow.
-- Stop instead of guessing when a screen or a saved record is not as expected.
-- Compare three approaches: **script only, agent only and combined**.
+- Five runs of each kind are few. Only one invoice, one model (Claude Haiku 5.5), one computer and one renamed box were measured.
+- Only the bill in GnuCash was measured, not the website.
+- Once a person has approved a new name, ordinary code could use it **without any model**. That was not built or measured. It would probably remove the need for a model in the one case where combined beat both others.
 
-**Measurements:** success rate, time per task, model calls, cost and wrong entries.
+The full table and all limits are in [docs/RESULTS.md](docs/RESULTS.md).
 
-## Not included
+## What it does
 
-- Reading complicated or scanned invoices
-- Real customer, company or payment data
-- Making payments
-- Running many tasks at the same time
+1. Opens an invoice on a small carrier website, which is part of this project. A carrier is a company that ships goods.
+2. Compares the amount charged with the agreed price, in ordinary code.
+3. If they are equal to the cent, enters the bill in GnuCash, posts it (records it in the accounts) and saves.
+4. If they are not equal, notes a dispute in the run log and stops. GnuCash is not touched.
+5. Reads the saved GnuCash file and compares it with the invoice.
 
-## Architecture
+There are three made-up invoices: `INV-203` and `INV-205` are right, and `INV-204` charges $32.50 too much.
+
+## Try it
+
+You need [Docker](https://docs.docker.com/get-started/get-docker/) and Git. The first part needs no API key and costs nothing.
+
+This was tested only on a Mac with Apple silicon. On Linux, the container may not be allowed to write to the `runs` folder.
+
+### 1. Start
+
+```bash
+git clone https://github.com/Eugene2710/replay-first-agent.git
+cd replay-first-agent
+docker compose up --build --detach
+```
+
+The first build takes a few minutes and makes an image of about 2 GB. Wait about 10 seconds for the desktop to start, then open <http://localhost:6080/vnc.html> and press **Connect** to watch GnuCash. Do not move the mouse in there during a run.
+
+### 2. Without an API key, free
+
+Every run that opens GnuCash starts with a fresh copy of the test accounts. Each command prints a summary: look at `outcome`, `stop_reason`, `seconds` and `model_calls`. A run that stops also ends with exit code 1.
+
+Enter a bill with the fixed script:
+
+```bash
+docker compose exec desktop python -m replay_agent.enter_bill script INV-203
+```
+
+A new copy of the project has no saved steps. Load the ones that come with it, which were saved from checked runs of the model on `INV-203`:
+
+```bash
+docker compose exec desktop python -m replay_agent.load_steps
+```
+
+Do the whole workflow for another invoice, from the website to the saved bill, with zero model calls:
+
+```bash
+docker compose exec desktop python -m replay_agent.workflow INV-205
+```
+
+Look at the bill in the saved file:
+
+```bash
+docker compose exec desktop python samples/check_bill.py /home/agent/book/test-books.gnucash INV-205
+```
+
+Try the invoice that charges too much. The outcome is `disputed`:
+
+```bash
+docker compose exec desktop python -m replay_agent.workflow INV-204
+```
+
+Rename the website's search button. Without a model, the run stops safely:
+
+```bash
+docker compose exec desktop python -m replay_agent.workflow INV-205 --renamed-button
+```
+
+### 3. With an API key, paid
+
+You need a key for the [Claude API](https://platform.claude.com/). Copy the settings file, write your key into `.env`, and start the container again so that it gets the key:
+
+```bash
+cp .env.example .env
+```
+
+```bash
+docker compose up --detach
+```
+
+| What | Usual cost | No new model call after |
+|---|---|---|
+| Repair the renamed button | $0.0003 | $0.02 |
+| Let the model enter a whole bill | $0.005 | $0.10 |
+| Let the model find its way on the website | $0.0004 | $0.01 |
+| The whole experiment, 36 minutes | $0.10 | $0.18, the budget in the command |
+
+The first three come from one run or a few runs, at the prices of 28 December 2026.
+
+Repair the renamed button:
+
+```bash
+docker compose exec desktop python -m replay_agent.workflow INV-205 --renamed-button --repair
+```
+
+The new name is now saved, so the same command without `--repair` works for free. To go back to the original steps, run `load_steps` again.
+
+Let the model enter a whole bill, and then find its way on the website. If the saved bill is right, their steps replace the loaded ones:
+
+```bash
+docker compose exec desktop python -m replay_agent.enter_bill agent INV-203
+```
+
+```bash
+docker compose exec desktop python -m replay_agent.workflow INV-203 --learn
+```
+
+Repeat the experiment. This also needs [uv](https://docs.astral.sh/uv/), and nothing else should run meanwhile, because it measures time:
+
+```bash
+./scripts/run_experiment.sh 5 0.18 my-runs.jsonl
+```
+
+### 4. Stop
+
+```bash
+docker compose down
+```
+
+The run log and the saved steps stay in `runs/`.
+
+## How it works
+
+This is the combined approach. With no model allowed, a step that would go to the model is a safe stop instead.
 
 ```mermaid
 flowchart TD
-    A["Task: record invoice INV-203"] --> B["Engine: next step"]
-    B --> C{"Step is known and screen matches?"}
-    C -- Yes --> D["Replay saved step"]
-    C -- No --> E["Model plans the step"]
-    D --> F{"Safety check: action allowed?"}
-    E --> F
-    F -- Yes --> G["Browser or desktop application"]
-    F -- No --> H["Stop and ask a person"]
-    G --> I{"Result is as expected?"}
-    I -- Yes --> J["Log it, and save new steps"]
-    I -- No --> H
-    J --> B
+    A["Next saved step"] --> B{"Screen as saved, and action allowed?"}
+    B -- Yes --> C["Do the step"]
+    C --> D{"Screen as expected afterwards?"}
+    D -- Yes --> E{"More steps?"}
+    B -- No --> F["Repair: the model does this one step"]
+    D -- No --> F
+    F --> G{"Does code agree that the step is done?"}
+    G -- Yes --> E
+    G -- No --> H["Safe stop: a person takes over"]
+    E -- Yes --> A
+    E -- No --> I{"Is the saved file right?"}
+    I -- Yes --> J["Success. Keep the repaired name"]
+    I -- No --> K["Reported as failed. Nothing is learned"]
 ```
 
 | Part | What it does |
 |---|---|
-| **Engine** | Runs the workflow and decides between replay and the model |
-| **Step store** | Keeps verified steps, with placeholders such as `{invoice_number}` |
-| **Browser adapter** | Reads and operates the carrier website through its page structure |
-| **Desktop adapter** | Operates GnuCash through its accessibility tree, the list of controls that screen readers use. The line-item grid is missing from that list, so it is filled by keyboard and checked against the status bar |
-| **Screenshot backup** | Used when a control cannot be found by name |
-| **Model planner** | Plans steps that are new or have changed |
-| **Safety check** | Blocks actions that are not allowed, using code instead of a prompt |
-| **Verifier** | Reads the saved record back and compares it with the source |
-| **Run log** | Records each step, its timing and whether the model was called |
+| **Engine** | Replays saved steps and decides when a step goes to the model. It contains no GnuCash or website code |
+| **Step store** | Keeps checked steps in SQLite, with placeholders such as `{invoice_number}` instead of values |
+| **Browser adapter** | Operates the website through Playwright, and lets out only the requests that are needed |
+| **Desktop adapter** | Operates GnuCash through AT-SPI, the Linux interface that screen readers use. The table of invoice lines cannot be read that way, so it is filled by keyboard and checked against the status bar |
+| **Planner** | Asks the model for the next action. Only Claude Haiku 5.5 is set up |
+| **Safety check** | Allows or blocks each action, in code and not in a prompt |
+| **Verifier** | Reads the saved GnuCash file and compares it with the invoice. It does not trust the screen or the model |
+| **Run log** | Adds one line of JSON per run to `runs/runs.jsonl`, with time, model calls, cost and every action |
 
-### Design rules
+Rules behind the design:
 
-1. Find controls by name first, and use screenshots only as a backup.
-2. Use ordinary code wherever the rule is clear, such as comparing two amounts.
-3. Save a new step only after its result has been verified.
-4. When unsure, stop. A slow result is better than a wrong entry.
+1. Use ordinary code wherever the rule is clear, such as comparing two amounts.
+2. Save steps only after the saved bill has been checked.
+3. When unsure, stop. A person doing the work is better than a wrong entry.
 
-## Prerequisites
+## Run the tests
 
-**To run it**
+This needs [uv](https://docs.astral.sh/uv/). No test calls a paid model.
 
-- Docker, which will hold the virtual desktop, GnuCash and the carrier website
-- An API key for one supported language model. The planner will sit behind a small interface, so the provider can be changed in the settings:
-  - **Built with:** Anthropic Claude
-  - **Benchmarked against:** Mistral, using the same invoices, instructions and tools
+```bash
+uv sync
+./scripts/check.sh
+```
 
-**To develop it**
+The tests that operate the real GnuCash and a real browser run in the container. They take about 11 minutes, and end with a harmless warning that pytest cannot write its cache:
 
-- Python 3.12
-- [uv](https://docs.astral.sh/uv/) for dependencies
-- Git
-
-**Planned tools**
-
-- Playwright for the browser
-- AT-SPI, the Linux accessibility interface, for the desktop
-- SQLite for saved steps and run logs
-- Pydantic for data formats
-- pytest, ruff, black and mypy in strict mode for code quality
-
-**Helpful to know first**
-
-- How a tool-calling loop works: the model asks for an action, your code runs it, and the result goes back to the model
-- How to enter one vendor bill in GnuCash by hand: see [the walkthrough](docs/BY_HAND.md)
+```bash
+docker compose exec desktop pytest -m desktop
+```
 
 ## When not to use this approach
 
-Use an API, a file import or direct database access if one is available. Operating the screen should be the last resort.
+Use an API, a file import or direct database access if there is one. Operating the screen should be the last resort. GnuCash itself can import bills from a file.
 
-GnuCash can import bills from a file. It is used here as a stand-in for an application that cannot.
+Not included: scanned invoices, real data, payments, and many tasks at once.
 
 ## Related work
 
-[OpenAdapt](https://github.com/OpenAdaptAI/OpenAdapt) and [Workflow Use](https://github.com/browser-use/workflow-use) already record and replay workflows. This project does not claim to invent the idea. It is a small version built to measure when replay is safe and when it is not.
+[OpenAdapt](https://github.com/OpenAdaptAI/OpenAdapt) and [Workflow Use](https://github.com/browser-use/workflow-use) already record and replay workflows. This project does not claim to have invented the idea. It is a small version, built to measure where replay with repair helps and where it does not.
+
+## More
+
+- [docs/DEMO.md](docs/DEMO.md): a two-minute demo to follow
+- [docs/RESULTS.md](docs/RESULTS.md): all measurements and their limits
+- [docs/SPEC.md](docs/SPEC.md): what was built, and what was observed about GnuCash
+- [docs/BY_HAND.md](docs/BY_HAND.md): how to enter one bill by hand
