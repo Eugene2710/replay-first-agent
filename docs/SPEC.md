@@ -7,7 +7,7 @@ When a system has no API or file import, companies choose between scripts that b
 1. Read a carrier invoice from a small website we build ourselves.
 2. Compare the charge with the agreed price in ordinary code.
 3. Equal to the cent: enter the bill in GnuCash and post it.
-4. Not equal: mark it disputed and stop. Nothing is entered in GnuCash.
+4. Not equal: mark it disputed in the run log and stop. Nothing is entered in GnuCash, and the website is only read. A person decides what to tell the carrier.
 5. Read the saved GnuCash file and compare it with the invoice.
 
 ## Must be true when finished
@@ -23,10 +23,11 @@ When a system has no API or file import, companies choose between scripts that b
 ## Parts
 | Part | Job |
 |---|---|
-| Engine | Decides between replaying a saved step and asking the model |
+| Engine | Decides between replaying a saved step and asking the model. Knows no application, only the `Application` interface |
 | Step store | Verified steps in SQLite, with placeholders such as `{invoice_number}` |
 | Desktop adapter | Finds and operates GnuCash controls through AT-SPI, the Linux accessibility interface |
-| Browser adapter | Operates the carrier website through Playwright |
+| Browser adapter | Operates the carrier website through Playwright, and lets only the needed requests out |
+| Page reader | Turns the invoice page into an invoice, exactly or not at all. The agreed price and the account come from `samples/agreed_prices.json` |
 | Planner | Small interface around a language model. Claude Haiku 5.5 first, Mistral later. `AGENT_MODEL` in `.env` names the model |
 | Safety check | Code that allows or blocks each action. Not a prompt |
 | Verifier | Reads the saved file. Never trusts the screen |
@@ -93,6 +94,14 @@ Tested on 26 December 2026 with GnuCash 5.5 on Ubuntu 24.04, on a virtual screen
 - A `*` at the start of the window title means there are unsaved changes.
 - Post Bill is in the Edit menu. Posting does not save the file: press Save afterwards.
 - `samples/check_bill.py` reads a saved bill without opening GnuCash.
+
+## Facts observed in the browser
+Tested on 29 December 2026 with Playwright 1.66.1 and its Chromium without a window, on Ubuntu 24.04 (ARM).
+- Playwright's installer needs the package `libatomic1`, which the Ubuntu image does not have.
+- A click returns before the next page is there. Wait for the new page, or the old title is read.
+- Stopping a request with the reason `aborted` leaves the old page open, so a run can go on from there.
+- With scripts switched off, Playwright can still find, fill and click controls.
+- Hidden rows and cells are part of the page's code. Only visible ones may be read, or a hidden total could replace the one a person sees.
 
 ## Not tested yet
 - GnuCash inside a Docker container on an Intel computer (Apple silicon works)

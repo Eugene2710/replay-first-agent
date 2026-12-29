@@ -5,6 +5,7 @@ description = "Replays verified screen workflows and asks a model only when some
 requires-python = ">=3.12"
 dependencies = [
     "anthropic>=2.25.0",
+    "playwright>=1.66.1",
     "pydantic>=2.14.4",
 ]
 

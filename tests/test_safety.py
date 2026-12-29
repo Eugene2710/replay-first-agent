@@ -6,11 +6,12 @@ from typing import Any
 
 import pytest
 
+from replay_agent.gnucash_safety import check_action, check_repair_action
+from replay_agent.gnucash_tools import TOOL_DEFINITIONS
 from replay_agent.invoice import Invoice, load_invoices
 from replay_agent.planner import ToolCall
-from replay_agent.safety import check_action, check_repair_action
 from replay_agent.steps import ScreenState, Step
-from replay_agent.tools import TOOL_DEFINITIONS, ToolError
+from replay_agent.tools import ToolError
 
 INVOICE: Invoice = load_invoices(Path(__file__).parent.parent / "samples" / "invoices.json")[0]
 POST: tuple[str, dict[str, Any]] = ("choose_menu_item", {"item": "Post Bill"})

@@ -9,9 +9,10 @@ from pathlib import Path
 import pytest
 
 from replay_agent import desktop
+from replay_agent.enter_bill import run_replay
 from replay_agent.gnucash_screen import GnuCashScreen
+from replay_agent.gnucash_steps import store_name
 from replay_agent.invoice import Invoice, load_invoices
-from replay_agent.replay import run_replay
 from replay_agent.run_log import RunRecord
 from replay_agent.step_store import save_steps
 from replay_agent.steps import Step
@@ -39,7 +40,7 @@ def fresh_book() -> None:
 
 def replay(steps: list[Step], store_path: Path) -> RunRecord:
     """Save the steps and replay them for the other invoice."""
-    save_steps(store_path, len(OTHER_INVOICE.lines), steps)
+    save_steps(store_path, store_name(OTHER_INVOICE), steps)
     return run_replay(OTHER_INVOICE, BOOK_PATH, store_path, GnuCashScreen())
 
 

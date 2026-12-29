@@ -5,9 +5,10 @@ from pathlib import Path
 
 import pytest
 
+from replay_agent.enter_bill import run_replay
+from replay_agent.gnucash_steps import store_name
 from replay_agent.invoice import Invoice, load_invoices
 from replay_agent.planner import ToolCall
-from replay_agent.replay import run_replay
 from replay_agent.run_log import RunRecord
 from replay_agent.step_store import save_steps
 from replay_agent.steps import ScreenState, Step
@@ -127,7 +128,7 @@ def replay(
     """Save the steps and replay them, without waiting long for a screen that never comes."""
     store_path: Path = screen.book_path.parent / "steps.db"
     if steps:
-        save_steps(store_path, len(invoice.lines), steps)
+        save_steps(store_path, store_name(invoice), steps)
     return run_replay(invoice, screen.book_path, store_path, screen, wait_seconds=0.3)
 
 
@@ -231,7 +232,7 @@ def test_unsaved_changes_at_the_end_are_not_a_success(screen: PretendScreen) -> 
 def test_no_saved_steps_stops_the_run(screen: PretendScreen) -> None:
     """Steps for another number of lines would leave a line out."""
     record: RunRecord = replay(screen, [])
-    assert record.stop_reason == "no steps are saved for invoices with 2 lines"
+    assert record.stop_reason == "no steps are saved for 'GnuCash bill with 2 lines'"
     assert screen.ran == []
 
 

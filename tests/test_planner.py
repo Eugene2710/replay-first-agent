@@ -8,16 +8,13 @@ import anthropic
 import httpx2
 import pytest
 
-from replay_agent.planner import (
+from replay_agent.gnucash_tools import (
     INSTRUCTIONS,
     REPAIR_INSTRUCTIONS,
-    ClaudePlanner,
-    ToolResult,
-    Turn,
-    Usage,
-    cost_of,
+    REPAIR_TOOL_DEFINITIONS,
+    TOOL_DEFINITIONS,
 )
-from replay_agent.tools import REPAIR_TOOL_DEFINITIONS, TOOL_DEFINITIONS
+from replay_agent.planner import ClaudePlanner, ToolResult, Turn, Usage, cost_of
 
 MODEL: str = "claude-haiku-5-5"
 
@@ -86,7 +83,13 @@ def make_answer(stop_reason: str = "tool_use") -> Any:  # noqa: ANN401
 
 def make_planner(client: PretendClient) -> ClaudePlanner:
     """Return a planner that uses the pretend client."""
-    return ClaudePlanner(client, MODEL, "Enter the bill.")  # type: ignore[arg-type]
+    return ClaudePlanner(
+        client,  # type: ignore[arg-type]
+        MODEL,
+        "Enter the bill.",
+        INSTRUCTIONS,
+        TOOL_DEFINITIONS,
+    )
 
 
 def test_answer_is_read_and_the_conversation_only_grows() -> None:

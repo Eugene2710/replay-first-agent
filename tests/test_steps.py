@@ -8,9 +8,10 @@ from typing import Any
 
 import pytest
 
+from replay_agent.gnucash_steps import make_steps, placeholder_values
 from replay_agent.invoice import Invoice, InvoiceLine, load_invoices
 from replay_agent.run_log import RunRecord
-from replay_agent.steps import Step, StepError, fill_placeholders, fill_step, make_steps
+from replay_agent.steps import Step, StepError, fill_placeholders, fill_step
 
 INVOICE: Invoice = load_invoices(Path(__file__).parent.parent / "samples" / "invoices.json")[0]
 OTHER_INVOICE: Invoice = Invoice.model_validate(
@@ -176,7 +177,7 @@ def test_filling_in_the_same_invoice_gives_the_original_actions() -> None:
     """Nothing is lost by using placeholders."""
     run: PretendRun = whole_run(INVOICE)
     steps: list[Step] = make_steps(INVOICE, run.record())
-    filled: list[Step] = [fill_step(step, INVOICE) for step in steps]
+    filled: list[Step] = [fill_step(step, placeholder_values(INVOICE)) for step in steps]
     assert without_intents(filled) == original_steps(run)
 
 
@@ -184,14 +185,16 @@ def test_filling_in_another_invoice_gives_the_actions_for_that_invoice() -> None
     """Every value lands in its own field, also where INV-203 has the same value twice."""
     steps: list[Step] = make_steps(INVOICE, whole_run(INVOICE).record())
     expected: list[Step] = original_steps(whole_run(OTHER_INVOICE))
-    filled: list[Step] = [fill_step(step, OTHER_INVOICE) for step in steps]
+    filled: list[Step] = [fill_step(step, placeholder_values(OTHER_INVOICE)) for step in steps]
     assert without_intents(filled) == expected
 
 
 def test_every_step_says_what_it_is_for() -> None:
     """A repair needs the purpose, because the name of the control may be what changed."""
     steps: list[Step] = make_steps(INVOICE, whole_run(INVOICE).record())
-    intents: list[str] = [fill_step(step, OTHER_INVOICE).intent for step in steps]
+    intents: list[str] = [
+        fill_step(step, placeholder_values(OTHER_INVOICE)).intent for step in steps
+    ]
     assert intents[:6] == [
         "Open the window for a new bill",
         "Enter the invoice number: INV-300",
@@ -317,4 +320,4 @@ def test_a_field_that_was_never_filled_gives_no_steps(field: str) -> None:
 def test_unknown_placeholder_is_refused() -> None:
     """An invoice with fewer lines must stop a replay, and never type the placeholder itself."""
     with pytest.raises(StepError, match="lines\\[2\\]"):
-        fill_placeholders("{lines[2].quantity}", INVOICE)
+        fill_placeholders("{lines[2].quantity}", placeholder_values(INVOICE))
