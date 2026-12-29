@@ -4,6 +4,7 @@ This is code and not a prompt, because a model can ignore or misread an instruct
 that is not on a list is blocked, so something nobody thought of is refused and not allowed.
 """
 
+import time
 from typing import Any, Protocol
 
 from replay_agent.gnucash_steps import BOX_FIELDS, COLUMN_FIELDS, placeholder_values
@@ -38,6 +39,10 @@ POPUP_BUTTONS: frozenset[tuple[str, str]] = frozenset(
         (POST_WINDOW, "No, not this time"),
     }
 )
+
+# How long the total may take to change after a line is finished.
+TOTAL_WAIT_SECONDS: float = 2
+POLL_SECONDS: float = 0.1
 
 
 class ScreenFacts(Protocol):
@@ -191,7 +196,12 @@ def _check_no_bill_started(screen: ScreenFacts) -> None:
 def _check_ready_to_post(invoice: Invoice, screen: ScreenFacts) -> None:
     """Block posting while the total on the screen is wrong. Posting is hard to undo."""
     expected: str = f"${invoice.total_charged:,.2f}"
+    # A replay comes here without a pause, so the total of the last line may not be there yet.
+    deadline: float = time.monotonic() + TOTAL_WAIT_SECONDS
     total: str = screen.total()
+    while total != expected and time.monotonic() < deadline:
+        time.sleep(POLL_SECONDS)
+        total = screen.total()
     require(total == expected, f"the total on the screen is {total}, not {expected}")
 
 
