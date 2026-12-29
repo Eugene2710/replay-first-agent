@@ -18,7 +18,7 @@ When a system has no API or file import, companies choose between scripts that b
 - A step is saved only after the saved record has been verified.
 - Running the same invoice twice does not create a second bill.
 - When unsure, the run stops with a clear reason. It never guesses.
-- Every run logs: approach, success, seconds, seconds spent waiting for rate limits, model calls, tokens, cost and wrong entries.
+- Every run logs: approach, screen, success, seconds, seconds spent waiting for rate limits, model calls, tokens, cost and wrong entries.
 
 ## Parts
 | Part | Job |
@@ -31,6 +31,8 @@ When a system has no API or file import, companies choose between scripts that b
 | Planner | Small interface around a language model. Claude Haiku 5.5 first, Mistral later. `AGENT_MODEL` in `.env` names the model |
 | Safety check | Code that allows or blocks each action. Not a prompt |
 | Verifier | Reads the saved file. Never trusts the screen |
+| Approved names | New names of boxes that a person has checked. Without one, a box with an unknown name is never filled |
+| Experiment | Runs the three approaches on changed screens, and makes the table in `docs/RESULTS.md` from the run log |
 
 Saved step. The `intent` tells the model what the step is for when it has to be repaired:
 
@@ -54,6 +56,9 @@ Tested on 26 December 2026 with GnuCash 5.5 on Ubuntu 24.04, on a virtual screen
 - The New Bill window has two buttons named `Select…`, so a name alone can be ambiguous.
 - The **date box is invisible** to the accessibility interface, although its label is not. Click beside the label, and read the box back by copying it.
 - The window title changes from `New Bill` to `New Bill - INV-203` as the number is typed.
+
+- The label of a box in the New Bill window comes from `/usr/share/gnucash/gtkbuilder/dialog-invoice.glade`. Changing it there really renames the box when GnuCash is opened again (29 December 2026).
+- "Tip of the Day" does not block the main window: the fixed script enters a bill with it open.
 
 **The form moves**
 - After a vendor is chosen, the Job row grows and pushes everything below it down by 17 pixels.
