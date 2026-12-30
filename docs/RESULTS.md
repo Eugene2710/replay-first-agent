@@ -2,7 +2,7 @@
 
 Can saved steps plus repair give the speed of a script without wrong entries when the screen changes?
 
-**Partly.** Nothing wrong was saved in 85 runs. The combined approach was about 4.5 times as fast as the agent on an unchanged screen, but slower than a plain script. On a box that was really renamed, the script always stopped, and combined went on reliably only when the model was told that a person had approved the new name. This is not a clear win.
+**Partly.** Nothing wrong was saved in 81 runs. The combined approach was about 4.5 times as fast as the agent on an unchanged screen, but slower than a plain script. On a box that was really renamed, the script always stopped, and combined went on reliably only when the model was told that a person had approved the new name. This is not a clear win.
 
 ## What was compared
 Every run enters the same made-up invoice in **GnuCash**, a free desktop accounting application.
