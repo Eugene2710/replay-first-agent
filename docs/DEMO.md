@@ -49,7 +49,7 @@ docker compose exec desktop python -m replay_agent.workflow INV-205 --renamed-bu
 This takes about 20 seconds. Say: "Now only that one step goes to the model. The rest is replayed." Point at `model_calls` and `cost_dollars`.
 
 ## 1:45 The honest result
-Show the table in the README. Say: "No wrong entry in 85 runs. But it is not a clear win: on an unchanged screen the plain script is still faster. When a box in GnuCash was renamed, combined was reliable only if the model was told that a person had approved the new name. And with an approved name, ordinary code might not need a model at all. I did not build or measure that."
+Show the table in the README. Say: "No wrong entry in 81 runs. But it is not a clear win: on an unchanged screen the plain script is still faster. When a box in GnuCash was renamed, combined was reliable only if the model was told that a person had approved the new name. And with an approved name, ordinary code might not need a model at all. I did not build or measure that."
 
 ## Afterwards
 Load the original steps again, because the repair saved the new button name.

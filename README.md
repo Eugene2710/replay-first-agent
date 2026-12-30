@@ -16,7 +16,7 @@ Teams that automate this kind of work usually choose between two options, and th
 
 ## The answer: partly
 
-No approach saved a wrong bill in 85 runs. The combined approach was faster and cheaper than the agent, but slower than the script whenever the script worked. It is not a clear win.
+No approach saved a wrong bill in 81 runs. The combined approach was faster and cheaper than the agent, but slower than the script whenever the script worked. It is not a clear win.
 
 Three terms used in the table:
 

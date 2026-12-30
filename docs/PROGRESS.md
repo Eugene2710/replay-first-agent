@@ -28,7 +28,7 @@ Newest first, five lines at most per step: what changed, decisions and why, what
 - Before the repository becomes public: no key was found in any commit, but 33 commits show the owner's private email address. The owner still has to decide about that, check for employer names, and choose a licence.
 
 **Step 10, 29 December 2026**
-- `./scripts/run_experiment.sh 5 0.18 NAME.jsonl` does all runs in a container of its own and prints the table (`experiment.py`, `results.py`). 85 runs took 36 minutes and cost $0.104, and a trial $0.010. Results and limits are in `docs/RESULTS.md`; the raw log is in `results/` (not committed).
+- `./scripts/run_experiment.sh 5 0.18 NAME.jsonl` does all runs in a container of its own and prints the table (`experiment.py`, `results.py`). 81 runs took 36 minutes and cost $0.104, and a trial $0.010. Results and limits are in `docs/RESULTS.md`; the raw log is in `results/` (not committed).
 - No wrong entry in any run. Unchanged screen: script 5.2 seconds, combined 12.2, agent 55.1. Box really renamed: the script always stops. Combined entered 1 of 5 when only the safety check knew the approved name, and 5 of 5 when the model was told too. The agent entered 5 of 5 both times.
 - Changed: a saved step gets no 0.5 second pause (replay 28 to 13 seconds), a person can approve a new box name (`approved_names` in `gnucash_bill.py`, used only by the experiment so far), and the fixed script writes a run record (`enter_bill script INV-203`). `enter_invoice` is gone.
 - A separate review found no way for a wrong bill to pass, but faults in the counting, fixed before measuring: a saved bill counted as a safe stop, and a "next run" after a failed repair. The total is now waited for before posting.
